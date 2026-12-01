@@ -107,6 +107,14 @@
             # tag utilizada para facilitar teste do setup, não deve ser utilizada fora de ambiente de teste
             - install-only
 
+        # A role infrastructure garante a lista ao gravar o kv Global; o install-only não roda a role
+        - name: Garantia dos clientes de frontend no kv Global
+          ansible.builtin.include_role:
+            name: utils
+            tasks_from: consul_kv/allowed_frontend_clients.yml
+          tags:
+            - install-only
+
         # task executa update para a versão '{{ version_without_build }}', utilizando os APPs em '{{ config_dir_path }}/installed_apps.yml'
         - name: Atualização de apps
           ansible.builtin.include_role:

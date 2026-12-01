@@ -1,0 +1,25 @@
+# Garante no kv Global os clientes de allowed_frontend_clients (group_vars/all), mantendo os cadastrados à mão.
+# A role infrastructure faz o mesmo ao gravar o Global; este arquivo cobre o install-only, que não roda a role.
+# Sem o kv Global (infraestrutura ainda não instalada), não faz nada.
+
+- name: Leitura do kv Global para os clientes de frontend
+  community.general.consul_kv:
+    key: Global
+  register: global_kv_clientes
+
+- name: Definição dos clientes de frontend do kv Global
+  ansible.builtin.set_fact:
+    global_kv_clientes_atual: "{{ global_kv_clientes.data.Value | from_json }}"
+  when: global_kv_clientes.data.Value is defined
+
+- name: Garantia dos clientes de frontend no kv Global
+  community.general.consul_kv:
+    key: Global
+    # cas: não grava se o Global mudou depois da leitura
+    cas: "{{ global_kv_clientes.data.ModifyIndex }}"
+    value: "{{ global_kv_clientes_atual | combine({'AllowedFrontendClients': global_kv_clientes_novo}) | to_nice_json(indent=2) }}"
+  vars:
+    global_kv_clientes_novo: "{{ global_kv_clientes_atual | korp_global_allowed_frontend_clients(allowed_frontend_clients) }}"
+  when:
+    - global_kv_clientes.data.Value is defined
+    - global_kv_clientes_novo != (global_kv_clientes_atual.AllowedFrontendClients | default(''))
