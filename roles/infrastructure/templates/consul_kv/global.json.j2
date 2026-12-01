@@ -104,5 +104,5 @@
   "KorpRegisterApiKey": "{{ services_secrets.Global.KorpRegisterApiKey }}",
   "CdnUrl": "{{ frontend.endpoints.cdn_url }}",
   "GatewayCdnUrl": "{{ services_secrets.Global.GatewayCdnUrl }}",
-  "AllowedFrontendClients": "{{ allowed_frontend_clients }}"
+  "AllowedFrontendClients": "{{ korp_global_allowed_frontend_clients | default(allowed_frontend_clients) }}"
 }
