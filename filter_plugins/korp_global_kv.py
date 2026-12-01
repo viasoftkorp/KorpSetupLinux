@@ -29,6 +29,31 @@ def korp_global_cors(kv_atual, frontend_url):
     return atual if novas == origens else ",".join(novas)
 
 
+def korp_global_allowed_frontend_clients(kv_atual, obrigatorios):
+    """AllowedFrontendClients do KV Global com os clientes de allowed_frontend_clients (group_vars/all).
+
+    Acrescenta ao fim os clientes que faltam e mantém os cadastrados à mão. O Viasoft.Core separa a lista por vírgula,
+    sem os espaços (HasScopeHandler). Sem cliente faltando, devolve o valor atual como está.
+    """
+    atual = (kv_atual or {}).get("AllowedFrontendClients") or ""
+    if isinstance(obrigatorios, str):
+        obrigatorios = _origens(obrigatorios)
+    clientes = _origens(atual)
+    faltando = []
+    for cliente in obrigatorios or []:
+        cliente = cliente.strip()
+        if cliente and cliente not in clientes and cliente not in faltando:
+            faltando.append(cliente)
+    if not faltando:
+        return atual
+    novos = []
+    for cliente in clientes + faltando:
+        if cliente not in novos:
+            novos.append(cliente)
+    return ",".join(novos)
+
+
 class FilterModule(object):
     def filters(self):
-        return {"korp_global_cors": korp_global_cors}
+        return {"korp_global_cors": korp_global_cors,
+                "korp_global_allowed_frontend_clients": korp_global_allowed_frontend_clients}

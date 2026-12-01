@@ -171,6 +171,12 @@
     korp_global_cors: "{{ global_kv_atual.data.Value | from_json | korp_global_cors(frontend.endpoints.frontend_url) }}"
   when: global_kv_atual.data.Value is defined
 
+# Os clientes de allowed_frontend_clients (group_vars/all) entram na lista; os cadastrados à mão ficam
+- name: Definição dos clientes de frontend do kv Global
+  ansible.builtin.set_fact:
+    korp_global_allowed_frontend_clients: "{{ global_kv_atual.data.Value | from_json | korp_global_allowed_frontend_clients(allowed_frontend_clients) }}"
+  when: global_kv_atual.data.Value is defined
+
 # As URLs vêm dos DNSs do inventário e são sobrescritas: numa troca de domínio (ex.: autoassinado -> Let's Encrypt)
 # o KV não pode manter as antigas. Os serviços leem o KV ao subir; os composes que mudam com os domínios
 # (extra_hosts) são recriados depois desta tarefa, já com as URLs novas.
@@ -181,7 +187,7 @@
   vars:
     service_name: Global
     keys_to_overwrite: ["RuntimeEnvironment", "LegacyGateway", "CORS", "FrontendUrl", "CdnUrl", "PublicGatewayUrl",
-                        "Authentication.Authority"]
+                        "Authentication.Authority", "AllowedFrontendClients"]
 
 - name: Configuração de fabio pelo consul
   ansible.builtin.import_tasks: fabio_config.yml
