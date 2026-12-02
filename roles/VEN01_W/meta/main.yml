@@ -1,0 +1,4 @@
+dependencies:
+  - role: VEN26
+  - role: REL01
+  - role: financeiro
