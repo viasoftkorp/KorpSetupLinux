@@ -13,6 +13,6 @@ services:
   Viasoft.Engenharia.Gateway:
     db:
       name: Viasoft_Engenharia_Gateway
-      type: postgres
+      type: mssql
 
   Korp.Engenharia.Processo:
