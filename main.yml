@@ -23,6 +23,21 @@
           tags:
             - always
 
+        - name: Migração do registro legado de Clientes
+          ansible.builtin.include_role:
+            name: utils
+            tasks_from: apps/migrate_legacy_clientes.yml
+          when:
+            - (config_dir_path ~ '/installed_apps.yml') is file
+            - (compose_dir_path ~ '/VEN01_W-compose.yml') is file
+          tags:
+            - default-setup
+            - install
+            - install-only
+            - update
+            - update-only
+            - update-versioned
+
         # Download antecipado das imagens em segundo plano (setup.sh prefetch=true)
         - name: Download antecipado de imagens
           ansible.builtin.include_role:

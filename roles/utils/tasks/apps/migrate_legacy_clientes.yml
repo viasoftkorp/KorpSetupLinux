@@ -1,0 +1,28 @@
+- name: Migração do registro legado de Clientes
+  block:
+    - name: Leitura do registro de aplicativos
+      ansible.builtin.set_fact:
+        clientes_apps_map: "{{ lookup('file', config_dir_path ~ '/installed_apps.yml') | from_yaml }}"
+
+    - name: Seleção das versões registradas
+      ansible.builtin.set_fact:
+        clientes_versioned_apps: "{{ clientes_apps_map.versioned | default({}, true) }}"
+
+    # O compose compartilhado de VEN01_W era o backend de Clientes. O frontend
+    # de Contas tem um compose próprio no diretório da versão instalada.
+    - name: Separação dos registros de Clientes e Contas por versão
+      vars:
+        contas_compose_path: "{{ compose_dir_path }}/{{ item.key }}/VEN01_W-compose.yml"
+        version_apps: "{{ item.value if contas_compose_path is file else item.value | reject('equalto', 'VEN01_W') | list }}"
+      ansible.builtin.set_fact:
+        clientes_versioned_apps: "{{ clientes_versioned_apps | combine({item.key: (version_apps + ['vendas-clientes']) | unique}) }}"
+      loop: "{{ clientes_versioned_apps | dict2items }}"
+      when: "'VEN01_W' in (item.value | default([], true))"
+
+    - name: Escrita do registro migrado de aplicativos
+      ansible.builtin.copy:
+        dest: "{{ config_dir_path }}/installed_apps.yml"
+        mode: '0644'
+        content: "{{ clientes_apps_map | combine({'versioned': clientes_versioned_apps}) | to_yaml }}"
+      when: clientes_versioned_apps != (clientes_apps_map.versioned | default({}, true))
+  tags: always
