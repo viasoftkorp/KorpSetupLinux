@@ -1,4 +1,5 @@
 dependencies:
-  - role: VEN26
+  - role: vendas-clientes
+  - role: crm-backend
   - role: REL01
   - role: financeiro
