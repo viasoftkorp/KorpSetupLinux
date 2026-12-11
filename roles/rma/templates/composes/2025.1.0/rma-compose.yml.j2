@@ -18,9 +18,9 @@ networks:
       name: servicos
 
 services:
-  korp-rma-core-2023-2-0:
-    image: "{{ docker_account }}/korp.rma.core:2023.2.0.x{{ docker_image_suffix }}"
-    container_name: "Korp.RMA.Core-2023.2.0"
+  korp-rma-core-2025-1-0:
+    image: "{{ docker_account }}/korp.rma.core:2025.1.0.x{{ docker_image_suffix }}"
+    container_name: "Korp.RMA.Core-2025.1.0"
     restart: unless-stopped
     extra_hosts: *default-extra_hosts
     environment:
@@ -29,8 +29,6 @@ services:
       - CERT_FILE_PATH={{ containers_cert_path }}
     networks:
       - servicos
-    dns_opt:
-      - single-request-reopen
     volumes:
       - "{{ certs_directory }}/:{{ certs_directory }}/"
       
