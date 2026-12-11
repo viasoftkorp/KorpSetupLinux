@@ -1,5 +1,5 @@
 dependencies:
-  - role: RMA01_W
+  - role: rma
   - role: wms
   - role: temporal
   - role: engenharia
