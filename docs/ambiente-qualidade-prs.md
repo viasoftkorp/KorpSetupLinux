@@ -8,7 +8,9 @@ Este fluxo aplica, em um servidor de qualidade já configurado, as imagens publi
 - garanta que o inventário e as variáveis usuais, inclusive `linux_korp`, estejam disponíveis;
 - garanta acesso ao Docker e aos diretórios de compose configurados;
 - valide que o host resolve e confia no certificado de `https://minio-interno-api.korp.com.br`.
-- valide acesso ao registry e à API de `https://harbor.korp.com.br`.
+- valide acesso ao registry e à API de `https://registry-interno.korp.com.br` (o Harbor do escritório desde dezembro de 2026; o
+  projeto `qa-prs` é público, então o pull e a consulta do artefato não pedem login). O `https://minio-interno-api.korp.com.br`
+  é atendido pelo Silo interno, com leitura anônima do bucket `qa-prs`.
 
 > Atenção: `qa_pr_minio_api` deve apontar para o host da API do MinIO, não para a interface web/console. O playbook faz leituras HTTPS anônimas nesse endpoint e valida o certificado TLS.
 
@@ -52,7 +54,7 @@ Para uma lista JSON:
 ansible-playbook pr-playbook.yml -e '{"prs":["https://github.com/viasoftkorp/repositorio-a/pull/123","https://github.com/viasoftkorp/repositorio-b/pull/456"]}'
 ```
 
-O playbook consulta os relatórios JSON no bucket `qa-prs`, localiza o serviço pelo nome canônico `korp/<serviço>` nos composes base e cria um override somente para o serviço alvo. Relatórios novos podem declarar `harbor.korp.com.br/qa-prs/<serviço>` e relatórios legados declaram `korp/<serviço>`. Para cada relatório, a role consulta primeiro a tag no Harbor. Um `404` aciona fallback para o DockerHub somente quando o próprio relatório é legado; se um relatório novo declarar Harbor e a tag não existir, a execução falha. Erros de acesso ao Harbor também falham para não mascarar indisponibilidade do registry.
+O playbook consulta os relatórios JSON no bucket `qa-prs`, localiza o serviço pelo nome canônico `korp/<serviço>` nos composes base e cria um override somente para o serviço alvo. Relatórios novos podem declarar `registry-interno.korp.com.br/qa-prs/<serviço>` e relatórios legados declaram `korp/<serviço>`. Para cada relatório, a role consulta primeiro a tag no Harbor. Um `404` aciona fallback para o DockerHub somente quando o próprio relatório é legado; se um relatório novo declarar Harbor e a tag não existir, a execução falha. Erros de acesso ao Harbor também falham para não mascarar indisponibilidade do registry.
 
 O contêiner aplicado recebe as labels `korp.pr` com o número e `korp.repositorio` com o repositório; juntas, elas formam o ownership `<repositorio>#<N>` exibido no preflight.
 
