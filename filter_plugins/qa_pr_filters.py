@@ -67,7 +67,7 @@ def load_report(
     expected_repo,
     expected_pr,
     expected_key,
-    harbor_registry="harbor.korp.com.br",
+    harbor_registry="registry-interno.korp.com.br",
     harbor_project="qa-prs",
 ):
     report = json.loads(json_text)
@@ -98,7 +98,7 @@ def load_report(
 def resolve_registry_image(
     report,
     harbor_status,
-    harbor_registry="harbor.korp.com.br",
+    harbor_registry="registry-interno.korp.com.br",
     harbor_project="qa-prs",
 ):
     if harbor_status not in {200, 404}:

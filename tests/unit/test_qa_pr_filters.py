@@ -177,7 +177,7 @@ class ReportParsingTests(unittest.TestCase):
         payload = json.loads(
             (ROOT / "tests/fixtures/qa_prs/korp.compras.core.json").read_text()
         )
-        payload["imagem"] = "harbor.korp.com.br/qa-prs/korp.compras.core"
+        payload["imagem"] = "registry-interno.korp.com.br/qa-prs/korp.compras.core"
 
         report = filters.load_report(
             json.dumps(payload),
@@ -189,7 +189,7 @@ class ReportParsingTests(unittest.TestCase):
         self.assertEqual(report["compose_image"], "korp/korp.compras.core")
         self.assertEqual(
             report["desired_image"],
-            "harbor.korp.com.br/qa-prs/korp.compras.core:"
+            "registry-interno.korp.com.br/qa-prs/korp.compras.core:"
             "2025.1.0.42-pr123",
         )
 
@@ -222,7 +222,7 @@ class ReportParsingTests(unittest.TestCase):
             "branch": "bugfix/SD-40163-m",
             "servico": "korp.atualizacaosistema",
             "imagem": (
-                "harbor.korp.com.br/qa-prs/korp.atualizacaosistema"
+                "registry-interno.korp.com.br/qa-prs/korp.atualizacaosistema"
             ),
             "tag": "1.0.3-pr1163",
             "versao": "1.0",
@@ -245,7 +245,7 @@ class ReportParsingTests(unittest.TestCase):
             report["compose_image"],
         )
         self.assertEqual(
-            "harbor.korp.com.br/qa-prs/korp.atualizacaosistema:"
+            "registry-interno.korp.com.br/qa-prs/korp.atualizacaosistema:"
             "1.0.3-pr1163",
             report["desired_image"],
         )
@@ -263,17 +263,17 @@ class RegistryResolutionTests(unittest.TestCase):
 
     def test_prefers_harbor_when_artifact_exists(self):
         harbor_report = dict(self.report)
-        harbor_report["imagem"] = "harbor.korp.com.br/qa-prs/korp.compras.core"
+        harbor_report["imagem"] = "registry-interno.korp.com.br/qa-prs/korp.compras.core"
         resolved = filters.resolve_registry_image(
             harbor_report,
             200,
-            "harbor.korp.com.br",
+            "registry-interno.korp.com.br",
             "qa-prs",
         )
 
         self.assertEqual(
             resolved["desired_image"],
-            "harbor.korp.com.br/qa-prs/korp.compras.core:"
+            "registry-interno.korp.com.br/qa-prs/korp.compras.core:"
             "2025.1.0.42-pr123",
         )
         self.assertEqual(resolved["image_registry"], "harbor")
@@ -282,7 +282,7 @@ class RegistryResolutionTests(unittest.TestCase):
         resolved = filters.resolve_registry_image(
             self.report,
             404,
-            "harbor.korp.com.br",
+            "registry-interno.korp.com.br",
             "qa-prs",
         )
 
@@ -296,19 +296,19 @@ class RegistryResolutionTests(unittest.TestCase):
             filters.resolve_registry_image(
                 self.report,
                 503,
-                "harbor.korp.com.br",
+                "registry-interno.korp.com.br",
                 "qa-prs",
             )
 
     def test_does_not_fallback_when_new_report_points_to_missing_harbor_tag(self):
         harbor_report = dict(self.report)
-        harbor_report["imagem"] = "harbor.korp.com.br/qa-prs/korp.compras.core"
+        harbor_report["imagem"] = "registry-interno.korp.com.br/qa-prs/korp.compras.core"
 
         with self.assertRaisesRegex(ValueError, "declara Harbor"):
             filters.resolve_registry_image(
                 harbor_report,
                 404,
-                "harbor.korp.com.br",
+                "registry-interno.korp.com.br",
                 "qa-prs",
             )
 
@@ -381,10 +381,10 @@ class BuildTargetsTests(unittest.TestCase):
             "repositorio": "compras",
             "pr": 123,
             "servico": "korp.compras.core",
-            "imagem": "harbor.korp.com.br/qa-prs/korp.compras.core",
+            "imagem": "registry-interno.korp.com.br/qa-prs/korp.compras.core",
             "compose_image": "korp/korp.compras.core",
             "tag": "2025.1.0.42-pr123",
-            "desired_image": "harbor.korp.com.br/qa-prs/korp.compras.core:2025.1.0.42-pr123",
+            "desired_image": "registry-interno.korp.com.br/qa-prs/korp.compras.core:2025.1.0.42-pr123",
         }]
         compose_files = [{
             "path": "/etc/korp/composes/compras-compose.yml",

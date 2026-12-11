@@ -124,11 +124,11 @@ class QaPrRoleYamlTests(unittest.TestCase):
         self.assertEqual(defaults["qa_pr_minio_bucket"], "qa-prs")
         self.assertEqual(
             defaults["qa_pr_harbor_api"],
-            "https://harbor.korp.com.br/api/v2.0",
+            "https://registry-interno.korp.com.br/api/v2.0",
         )
         self.assertEqual(
             defaults["qa_pr_harbor_registry"],
-            "harbor.korp.com.br",
+            "registry-interno.korp.com.br",
         )
         self.assertEqual(defaults["qa_pr_harbor_project"], "qa-prs")
         self.assertEqual(
