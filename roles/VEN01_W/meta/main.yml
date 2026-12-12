@@ -1,0 +1,4 @@
+dependencies:
+  - role: vendas-clientes
+  - role: crm-backend
+  - role: financeiro
