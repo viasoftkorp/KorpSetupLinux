@@ -4,5 +4,3 @@ services:
   Korp.RMA:
     db:
       type: mssql
-
-  Korp.RMA.Gateway:
