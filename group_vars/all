@@ -84,4 +84,8 @@ default_kv_overwrite: ["ServiceBus.StorageConnectionString", "ConnectionStrings.
 # atual da rota onpremise-credentials; sem resposta, o valor é a sentinela e o KV fica como está.
 korp_sem_cofre_kv_overwrite: ["CheckEnvironmentAuthorization.Client", "CheckEnvironmentAuthorization.Secret"]
 
+# sem_cofre=true: serviços que só leem o KV na partida (korp.sdk Go guarda o KV em memória); KV alterado pelo setup
+# reinicia o container no fim da infrastructure-desktop, porque o compose só o recria se a imagem mudar.
+korp_sem_cofre_reinicio_kv: ["Viasoft.WelcomePage.Dashboard"]
+
 allowed_frontend_clients: "Korp.ERP.Frontend,Korp.Faturamento.Pdv.Caixa"

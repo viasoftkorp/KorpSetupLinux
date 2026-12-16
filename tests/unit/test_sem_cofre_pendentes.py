@@ -331,5 +331,76 @@ class SobrescritaCheckEnvironmentTest(unittest.TestCase):
         self.assertEqual(self.kv(novo, atual), atual)
 
 
+def _tarefa(relpath, trecho):
+    with open(os.path.join(REPO, relpath)) as f:
+        tarefas = yaml.safe_load(f)
+    achadas = [t for t in tarefas if trecho in str(t.get("name", ""))]
+    assert len(achadas) == 1, (relpath, trecho, [t.get("name") for t in tarefas])
+    return dict(achadas[0])
+
+
+@unittest.skipUnless(ansible_available(), "ansible-playbook indisponível")
+class ReinicioWelcomePageTest(unittest.TestCase):
+    """O Viasoft.WelcomePage.Dashboard (korp.sdk Go) lê o KV uma vez, na partida: com sem_cofre=true, KV alterado de um
+    serviço de korp_sem_cofre_reinicio_kv reinicia o container no fim da infrastructure-desktop (a imagem pode não mudar,
+    e então o compose não o recria)."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        bindir = os.path.join(self.dir, "bin")
+        os.mkdir(bindir)
+        self.chamadas = os.path.join(self.dir, "docker.log")
+        with open(os.path.join(bindir, "docker"), "w") as f:
+            f.write("#!/bin/sh\necho \"$@\" >> %s\n"
+                    "case \"$1\" in ps) echo id-welcome ;; esac\n" % self.chamadas)
+        os.chmod(os.path.join(bindir, "docker"), 0o755)
+        self.path = bindir + os.pathsep + os.environ["PATH"]
+        with open(os.path.join(REPO, "group_vars/all")) as f:
+            self.group_vars = yaml.safe_load(f)
+
+    def test_lista(self):
+        self.assertEqual(self.group_vars["korp_sem_cofre_reinicio_kv"], ["Viasoft.WelcomePage.Dashboard"])
+
+    def rodar(self, resultados, sem_cofre=True):
+        registro = _tarefa("roles/utils/tasks/services/add_services_batch.yml", "pedem reinício")
+        reinicio = _tarefa("roles/infrastructure-desktop/tasks/main.yml", "Reinício")
+        self.assertIs(reinicio.pop("become"), True)
+        with open(os.path.join(self.dir, "play.yml"), "w") as f:
+            yaml.safe_dump([{"hosts": "localhost", "connection": "local", "gather_facts": False,
+                             "tasks": [registro, registro, reinicio]}], f, allow_unicode=True, sort_keys=False)
+        variaveis = {"id": "infrastructure-desktop", "korp_sem_cofre": sem_cofre,
+                     "korp_sem_cofre_reinicio_kv": self.group_vars["korp_sem_cofre_reinicio_kv"],
+                     "korp_kv_batch_result": {"results": resultados}}
+        env = dict(os.environ, PATH=self.path, ANSIBLE_NOCOLOR="1", ANSIBLE_LOCALHOST_WARNING="false",
+                   ANSIBLE_INVENTORY_UNPARSED_WARNING="false", ANSIBLE_RETRY_FILES_ENABLED="false", HOME=self.dir)
+        p = subprocess.run(["ansible-playbook", "-i", "localhost,", "play.yml", "-e", json.dumps(variaveis)],
+                           cwd=self.dir, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        if not os.path.exists(self.chamadas):
+            return []
+        with open(self.chamadas) as f:
+            return f.read().split("\n")[:-1]
+
+    def test_kv_alterado_reinicia_uma_vez(self):
+        chamadas = self.rodar([{"key": "Viasoft.WelcomePage.Dashboard", "action": "updated"},
+                               {"key": "Viasoft.Outro", "action": "updated"}])
+        self.assertEqual(len(chamadas), 2, chamadas)
+        self.assertIn("ps", chamadas[0])
+        self.assertIn("Viasoft.WelcomePage.Dashboard-", chamadas[0])
+        self.assertEqual(chamadas[1], "restart id-welcome")
+
+    def test_kv_igual_nao_reinicia(self):
+        self.assertEqual(self.rodar([{"key": "Viasoft.WelcomePage.Dashboard", "action": "unchanged"}]), [])
+
+    def test_kv_criado_nao_reinicia(self):
+        # KV criado junto com o serviço: o container sobe depois e já o lê
+        self.assertEqual(self.rodar([{"key": "Viasoft.WelcomePage.Dashboard", "action": "created"}]), [])
+
+    def test_sem_a_flag_nao_reinicia(self):
+        self.assertEqual(self.rodar([{"key": "Viasoft.WelcomePage.Dashboard", "action": "updated"}],
+                                    sem_cofre=False), [])
+
+
 if __name__ == "__main__":
     unittest.main()

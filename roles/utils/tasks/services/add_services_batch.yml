@@ -78,6 +78,17 @@
     - korp_sem_cofre | default(false) | bool
     - korp_kv_batch_result.results is defined
 
+# sem_cofre=true: KV alterado de um serviço que só o lê na partida (korp_sem_cofre_reinicio_kv); a role reinicia o container
+- name: "Registro de KVs alterados que pedem reinício de {{ id }} (sem cofre)"
+  ansible.builtin.set_fact:
+    korp_sem_cofre_reiniciar: >-
+      {{ (korp_sem_cofre_reiniciar | default([])
+          + (korp_kv_batch_result.results | selectattr('action', 'equalto', 'updated') | map(attribute='key')
+             | select('in', korp_sem_cofre_reinicio_kv | default([])) | list)) | unique }}
+  when:
+    - korp_sem_cofre | default(false) | bool
+    - korp_kv_batch_result.results is defined
+
 - name: "Manutenção de custom_kv_overwrite para os próximos serviços"
   ansible.builtin.set_fact:
     custom_kv_overwrite: "{{ korp_kv_batch_result.custom_kv_overwrite }}"
