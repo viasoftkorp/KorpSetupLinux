@@ -22,6 +22,53 @@
       community.docker.docker_login:
         username: "{{ services_secrets.Others.Docker.Account }}"
         password: "{{ services_secrets.Others.Docker.AccessToken }}"
+      when: not (korp_sem_cofre | default(false) | bool)
+
+    # sem_cofre=true: o token antigo foi revogado e, salvo no servidor, faz o pull falhar até para imagem pública.
+    # O token novo (um só, de leitura de repositórios públicos) vem do vault manager; o token de deploy vai no corpo.
+    - name: Configuração de docker (sem cofre)
+      when: korp_sem_cofre | default(false) | bool
+      block:
+        - name: Remoção do login antigo no Docker Hub
+          community.docker.docker_login:
+            state: absent
+
+        - name: Leitura da credencial Docker na nuvem
+          ansible.builtin.uri:
+            url: "{{ gateway_url }}/vault/manager/server-deploy/docker-credentials"
+            method: POST
+            body_format: json
+            body:
+              token: "{{ token }}"
+            return_content: true
+            status_code: 200
+            timeout: 30
+          register: korp_sem_cofre_docker
+          ignore_errors: true
+          no_log: true
+
+        # Falha no login (PAT errado, ou trocado no OCI Vault sem reiniciar o pod) também segue sem login
+        - name: Login no Docker Hub com a credencial da nuvem
+          community.docker.docker_login:
+            username: "{{ korp_sem_cofre_docker.json.account }}"
+            password: "{{ korp_sem_cofre_docker.json.accessToken }}"
+          when:
+            - korp_sem_cofre_docker.status | default(0) == 200
+            - korp_sem_cofre_docker.json.account | default('') | length > 0
+            - korp_sem_cofre_docker.json.accessToken | default('') | length > 0
+          register: korp_sem_cofre_docker_login
+          ignore_errors: true
+          no_log: true
+
+        # Warning (não debug) para aparecer na tela de progresso
+        - name: Aviso de credencial Docker indisponível
+          korp_aviso:
+            msg: >-
+              Credencial Docker da nuvem indisponível ({{ 'login recusado pelo Docker Hub'
+              if korp_sem_cofre_docker_login is failed else 'retorno '
+              ~ (korp_sem_cofre_docker.status | default('sem resposta')) }}): as imagens serão baixadas sem login
+              (limite do Docker Hub: 100 pulls a cada 6 h por IP).
+          when: korp_sem_cofre_docker_login is skipped or korp_sem_cofre_docker_login is failed
 
   # tags 'always' é necessário aqui pois usamos 'include_role'
   tags: always
