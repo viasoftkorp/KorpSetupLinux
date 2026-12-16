@@ -39,6 +39,15 @@
         pending_marker: "{{ 'SEM_COFRE_PENDENTE' if (korp_sem_cofre | default(false) | bool) else omit }}"
       register: result
 
+    # sem_cofre=true: KV alterado de um serviço que só o lê na partida (add_services_batch.yml faz o mesmo no lote)
+    - name: "Registro de kv de {{ service_name }} que pede reinício (sem cofre)"
+      ansible.builtin.set_fact:
+        korp_sem_cofre_reiniciar: "{{ (korp_sem_cofre_reiniciar | default([]) + [service_name]) | unique }}"
+      when:
+        - korp_sem_cofre | default(false) | bool
+        - result is changed
+        - service_name in (korp_sem_cofre_reinicio_kv | default([]))
+
     # sem_cofre=true: chave de segredo nova ou sobrescrita que ficou de fora do KV existente (ver korp_sem_pendentes)
     - name: "Registro de kv de {{ service_name }} sem chaves de segredo (sem cofre)"
       ansible.builtin.set_fact:
