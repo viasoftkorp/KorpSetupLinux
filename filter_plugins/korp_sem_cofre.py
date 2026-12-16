@@ -5,7 +5,8 @@ Com o Vault da nuvem fora do ar, a atualização não consegue ler o pacote de s
 (server-deploy/secrets). Numa atualização o servidor já tem o que importa: os KVs dos serviços que já existem guardam os
 próprios segredos e não são sobrescritos (o setup só sobrescreve as chaves das listas de sobrescrita), e o KV Global
 guarda o MinIO e o OnPremiseAuth. Este filtro monta `services_secrets` com tudo o que os templates e as tarefas do
-setup leem: o que tem fonte no servidor vem dela; o resto vira SENTINELA, que o aviso do fim do setup procura nos KVs
+setup leem: o que tem fonte no servidor vem dela; o cliente OAuth do Viasoft.WelcomePage.Dashboard
+(CheckEnvironmentAuthorization) vem da rota onpremise-credentials do vault manager; o resto vira SENTINELA, que o aviso do fim do setup procura nos KVs
 criados por esta execução (ver korp_sem_cofre_pendentes).
 """
 import copy
@@ -82,11 +83,12 @@ def _env(lista, nome):
     return None
 
 
-def korp_sem_cofre_secrets(global_kv, watchtower_env, dns, docker_account):
+def korp_sem_cofre_secrets(global_kv, watchtower_env, dns, docker_account, credenciais=None):
     """Monta services_secrets e as configurações de MinIO e OnPremiseAuth a partir do servidor.
 
     global_kv: KV Global do Consul (dict, texto JSON ou vazio); watchtower_env: Config.Env do container watchtower
-    (lista "NOME=valor") ou None; dns: dns do inventário (api, frontend, cdn); docker_account: conta Docker padrão.
+    (lista "NOME=valor") ou None; dns: dns do inventário (api, frontend, cdn); docker_account: conta Docker padrão;
+    credenciais: resposta da rota onpremise-credentials (account, accessToken, checkEnvironmentAuthorization) ou None.
     """
     g = _como_dict(global_kv)
     minio = g.get("MinioConfigGateway") if isinstance(g.get("MinioConfigGateway"), dict) else {}
@@ -107,6 +109,12 @@ def korp_sem_cofre_secrets(global_kv, watchtower_env, dns, docker_account):
         "ApiToken": _env(watchtower_env, "WATCHTOWER_HTTP_API_TOKEN") or secrets.token_urlsafe(32),
         "WebHooks": {"MsTeams": _env(watchtower_env, "WATCHTOWER_NOTIFICATION_MSTEAMS_HOOK_URL") or ""},
     }
+
+    check = _como_dict(credenciais).get("checkEnvironmentAuthorization")
+    check = check if isinstance(check, dict) else {}
+    if _texto(check.get("client")) != SENTINELA and _texto(check.get("secret")) != SENTINELA:
+        segredos["Viasoft.WelcomePage.Dashboard"]["CheckEnvironmentAuthorization"] = {
+            "Client": check["client"], "Secret": check["secret"]}
 
     return {
         "services_secrets": segredos,

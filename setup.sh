@@ -35,7 +35,7 @@ create_random_string() {
 #     interrompido se a sessão SSH cair. false executa o playbook nesta sessão, como antes.
 #   prefetch=<bool> - OPCIONAL, padrão true - baixa em segundo plano, desde o início, as imagens dos composes que o setup vai subir; false desliga
 #   sem_cofre=<bool> - OPCIONAL, padrão false - atualização sem o cofre da nuvem (vault manager): os segredos vêm do próprio
-#     servidor (Consul) e o login no Docker Hub, da rota docker-credentials. Só vale com custom_tags=update ou update-only
+#     servidor (Consul) e o login no Docker Hub, da rota onpremise-credentials. Só vale com custom_tags=update ou update-only
 #     (outra tag interrompe o setup com o código 18, antes de qualquer alteração)
 #
 ##### variaveis salvas no inventário:

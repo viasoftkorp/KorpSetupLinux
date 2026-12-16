@@ -39,8 +39,12 @@ WATCHTOWER_ENV = ["PATH=/bin", "WATCHTOWER_HTTP_API_TOKEN=token-api", "REPO_USER
                   "WATCHTOWER_NOTIFICATION_MSTEAMS_HOOK_URL=https://hook.exemplo/x=y"]
 
 
-def montar(global_kv=GLOBAL, watchtower_env=WATCHTOWER_ENV):
-    return mod.korp_sem_cofre_secrets(global_kv, watchtower_env, DNS, "korp")
+CREDENCIAIS = {"account": "conta-clientes", "accessToken": "token-docker",
+               "checkEnvironmentAuthorization": {"client": "cliente-welcome", "secret": "segredo-welcome"}}
+
+
+def montar(global_kv=GLOBAL, watchtower_env=WATCHTOWER_ENV, credenciais=None):
+    return mod.korp_sem_cofre_secrets(global_kv, watchtower_env, DNS, "korp", credenciais)
 
 
 # services_secrets.A.B, services_secrets['A.B'].C, services_secrets.A['B.C'] e services_secrets.get('A', {}).get(...)
@@ -132,6 +136,21 @@ class FiltroTest(unittest.TestCase):
                          ["MinioConfigGateway"]["useSSL"], "true")
         self.assertEqual(montar({})["services_secrets"]["Global"]["MinioConfigGateway"]["useSSL"], "false")
 
+    # CheckEnvironmentAuthorization atual: vem da rota onpremise-credentials do vault manager
+    def test_check_environment_da_nuvem(self):
+        segredos = montar(credenciais=CREDENCIAIS)["services_secrets"]
+        self.assertEqual(segredos["Viasoft.WelcomePage.Dashboard"]["CheckEnvironmentAuthorization"],
+                         {"Client": "cliente-welcome", "Secret": "segredo-welcome"})
+
+    def test_check_environment_sem_resposta_vira_sentinela(self):
+        for credenciais in (None, {}, {"checkEnvironmentAuthorization": None},
+                            {"checkEnvironmentAuthorization": {"client": "c", "secret": ""}},
+                            {"checkEnvironmentAuthorization": "texto"}):
+            with self.subTest(credenciais=credenciais):
+                segredos = montar(credenciais=credenciais)["services_secrets"]
+                self.assertEqual(segredos["Viasoft.WelcomePage.Dashboard"]["CheckEnvironmentAuthorization"],
+                                 {"Client": mod.SENTINELA, "Secret": mod.SENTINELA})
+
     def test_docker_e_dns(self):
         o = montar()["services_secrets"]["Others"]
         self.assertEqual(o["Docker"], {"Account": "korp", "AccessToken": "", "ImageSuffix": ""})
@@ -217,6 +236,13 @@ class _Nuvem(BaseHTTPRequestHandler):
             return self.responder(200, json.dumps(GLOBAL).encode())
         return self.responder(500)
 
+    def do_POST(self):
+        corpo = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        _Nuvem.chamadas.append("POST " + self.path)
+        if self.path == "/vault/manager/server-deploy/onpremise-credentials" and json.loads(corpo) == {"token": "x"}:
+            return self.responder(200, json.dumps(CREDENCIAIS).encode())
+        return self.responder(404)
+
     def log_message(self, *args):
         pass
 
@@ -263,7 +289,9 @@ class SemChamadaAoVaultManagerTest(unittest.TestCase):
                                  ultima_inclusiva="Definição de minio_gateway_config")
         tarefas.append({"name": "Resultado", "ansible.builtin.debug": {"msg": "{{ {"
                         "'minio': minio_gateway_config.AccessKey, 'onpremise': onpremise_auth_config.ClientId, "
-                        "'apiwebkey': services_secrets.Global.ApiWebKey, 'tenant': tenant_id} | to_json }}"}})
+                        "'apiwebkey': services_secrets.Global.ApiWebKey, 'tenant': tenant_id, "
+                        "'welcome': services_secrets['Viasoft.WelcomePage.Dashboard'].CheckEnvironmentAuthorization.Client"
+                        "} | to_json }}"}})
         with open(os.path.join(self.dir, "play.yml"), "w") as f:
             yaml.safe_dump([{"hosts": "localhost", "connection": "local", "gather_facts": False, "tasks": tarefas}],
                            f, allow_unicode=True, sort_keys=False)
@@ -280,13 +308,17 @@ class SemChamadaAoVaultManagerTest(unittest.TestCase):
         return p.returncode, p.stdout + p.stderr
 
     def test_sem_chamada_ao_vault_manager(self):
+        # O cofre (secrets/{token}) não é chamado; do vault manager, só a rota onpremise-credentials (token no corpo)
         rc, out = self.run_play(korp_sem_cofre=True)
         self.assertEqual(rc, 0, out)
-        self.assertFalse([c for c in _Nuvem.chamadas if c.startswith("/vault/manager/")], _Nuvem.chamadas)
+        self.assertEqual([c for c in _Nuvem.chamadas if "/vault/manager/" in c],
+                         ["POST /vault/manager/server-deploy/onpremise-credentials"])
+        self.assertNotIn("segredo-welcome", out)
         self.assertIn("/TenantManagement/server-deploy/token/x", _Nuvem.chamadas)
         resultado = re.search(r'"msg": "(\{.*\})"', out).group(1).replace('\\"', '"')
         self.assertEqual(json.loads(resultado), {"minio": "acesso-local", "onpremise": "OnPremise_x",
-                                                 "apiwebkey": "chave-web", "tenant": "t-1"})
+                                                 "apiwebkey": "chave-web", "tenant": "t-1",
+                                                 "welcome": "cliente-welcome"})
 
     def test_sem_a_flag_chama_o_vault_manager(self):
         rc, out = self.run_play()
