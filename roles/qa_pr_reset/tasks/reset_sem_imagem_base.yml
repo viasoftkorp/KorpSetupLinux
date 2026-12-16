@@ -1,0 +1,27 @@
+---
+# Serviço sem imagem base no registry: nada sobe no lugar, só para e remove.
+- name: Parar e remover contêineres dos serviços sem imagem base
+  ansible.builtin.command:
+    argv: >-
+      {{
+        [
+          'docker', 'compose',
+          '--env-file', docker_env_file_path,
+          '--project-directory', qa_pr_reset_run.project_src,
+          '--file', qa_pr_reset_run.compose_file,
+          'rm', '--stop', '--force'
+        ]
+        + (qa_pr_reset_run.services_missing | map(attribute='service') | list)
+      }}
+    chdir: "{{ qa_pr_reset_run.project_src }}"
+  changed_when: true
+
+- name: Reaplicar os demais serviços do compose base
+  community.docker.docker_compose_v2:
+    project_src: "{{ qa_pr_reset_run.project_src }}/"
+    env_files:
+      - "{{ docker_env_file_path }}"
+    files:
+      - "{{ qa_pr_reset_run.compose_file }}"
+    services: "{{ qa_pr_reset_run.services_present }}"
+  when: qa_pr_reset_run.services_present | length > 0
