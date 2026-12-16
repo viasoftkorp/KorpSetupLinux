@@ -1,0 +1,5 @@
+services:
+  Viasoft.Financeiro.ContasPagar:
+    db:
+      name: Viasoft_FinancialAccounting_AccountsPayable
+      type: mssql
