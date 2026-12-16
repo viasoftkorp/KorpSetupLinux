@@ -80,4 +80,8 @@ korp_consul_url: "http://127.0.0.1:8500"
 
 default_kv_overwrite: ["ServiceBus.StorageConnectionString", "ConnectionStrings.DefaultConnection", "Provisioning.EnableSchemaProvisioning", "EnableEnvironmentDependentConnectionString"]
 
+# sem_cofre=true: somam-se a default_kv_overwrite. O KV existente recebe o CheckEnvironmentAuthorization (Viasoft.WelcomePage.Dashboard)
+# atual da rota onpremise-credentials; sem resposta, o valor é a sentinela e o KV fica como está.
+korp_sem_cofre_kv_overwrite: ["CheckEnvironmentAuthorization.Client", "CheckEnvironmentAuthorization.Secret"]
+
 allowed_frontend_clients: "Korp.ERP.Frontend,Korp.Faturamento.Pdv.Caixa"

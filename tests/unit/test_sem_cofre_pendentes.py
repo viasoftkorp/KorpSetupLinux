@@ -288,5 +288,48 @@ class AvisoTest(unittest.TestCase):
         self.assertIn("[WARNING]: AVISO-DE-TESTE", p.stdout + p.stderr)
 
 
+class SobrescritaCheckEnvironmentTest(unittest.TestCase):
+    """CheckEnvironmentAuthorization (Viasoft.WelcomePage.Dashboard): com sem_cofre=true o KV
+    que já existe recebe o valor novo da rota onpremise-credentials; sem resposta (sentinela), fica o valor atual."""
+    CAMINHOS = ["CheckEnvironmentAuthorization.Client", "CheckEnvironmentAuthorization.Secret"]
+
+    def setUp(self):
+        with open(os.path.join(REPO, "group_vars/all")) as f:
+            self.group_vars = yaml.safe_load(f)
+
+    def test_lista_so_com_os_dois_caminhos(self):
+        self.assertEqual(self.group_vars["korp_sem_cofre_kv_overwrite"], self.CAMINHOS)
+        self.assertNotIn("CheckEnvironmentAuthorization.Secret", self.group_vars["default_kv_overwrite"])
+
+    def test_lote_e_individual_usam_a_lista_so_com_a_flag(self):
+        for relpath in ("roles/utils/tasks/services/add_services_batch.yml",
+                        "roles/utils/tasks/consul_kv/ensure_kv.yml"):
+            with open(os.path.join(REPO, relpath)) as f:
+                texto = f.read()
+            with self.subTest(relpath=relpath):
+                self.assertRegex(texto, r"korp_sem_cofre_kv_overwrite \| default\(\[\]\) if \(korp_sem_cofre \| default\(false\) \| bool\)")
+
+    def kv(self, novo, atual):
+        chaves = self.group_vars["default_kv_overwrite"] + self.group_vars["korp_sem_cofre_kv_overwrite"]
+        kv = type("KV", (), {})()
+        guardado = {"Value": json.dumps(atual).encode()}
+        escrito = []
+        kv.get = lambda chave: (None, guardado)
+        kv.put = lambda chave, valor, **kw: escrito.append(json.loads(valor)) or True
+        batch.ensure_kvs(kv, [{"key": "Viasoft.WelcomePage.Dashboard", "new_kv": novo}], chaves, None, False, [], S)
+        return escrito[0] if escrito else atual
+
+    def test_kv_existente_recebe_o_secret_novo(self):
+        atual = {"CheckEnvironmentAuthorization": {"Client": "cliente", "Secret": "antigo"}, "CmsUrl": "local"}
+        novo = {"CheckEnvironmentAuthorization": {"Client": "cliente", "Secret": "novo"}, "CmsUrl": "padrao"}
+        self.assertEqual(self.kv(novo, atual),
+                         {"CheckEnvironmentAuthorization": {"Client": "cliente", "Secret": "novo"}, "CmsUrl": "local"})
+
+    def test_sem_resposta_mantem_o_atual(self):
+        atual = {"CheckEnvironmentAuthorization": {"Client": "cliente", "Secret": "antigo"}}
+        novo = {"CheckEnvironmentAuthorization": {"Client": S, "Secret": S}}
+        self.assertEqual(self.kv(novo, atual), atual)
+
+
 if __name__ == "__main__":
     unittest.main()

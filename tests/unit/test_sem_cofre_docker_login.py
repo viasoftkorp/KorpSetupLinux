@@ -1,8 +1,9 @@
 """Login no Docker Hub com sem_cofre=true (Vault da nuvem fora do ar).
 
 O token antigo da conta korp foi revogado, mas continua salvo no servidor (docker login), e com ele o pull falha até
-para imagem pública. Com a flag: logout, depois POST na rota docker-credentials do vault manager (o token de deploy vai
-no corpo, nunca na URL) e login com a conta e o token recebidos; sem resposta 200, segue sem login (as imagens korp/*
+para imagem pública. Com a flag: POST na rota onpremise-credentials do vault manager (o token de deploy vai no corpo,
+nunca na URL; uma chamada só, em sem_cofre_secrets.yml, guardada em korp_sem_cofre_credenciais), logout e login com a
+conta e o token recebidos; sem resposta 200, segue sem login (as imagens korp/*
 são públicas), com aviso. A resposta e o login não aparecem no log.
 """
 import json
@@ -19,7 +20,8 @@ import yaml
 from _loader import REPO
 
 DEFAULT_SETUP = os.path.join(REPO, "roles/utils/tasks/default/default_setup.yml")
-ROTA = "/vault/manager/server-deploy/docker-credentials"
+SEM_COFRE_SECRETS = os.path.join(REPO, "roles/utils/tasks/default/sem_cofre_secrets.yml")
+ROTA = "/vault/manager/server-deploy/onpremise-credentials"
 TOKEN_DOCKER = "token-docker-que-nao-pode-vazar"
 
 STUB = '''#!/usr/bin/python
@@ -52,6 +54,13 @@ def do_docker(tarefa):
     return tarefa.get("community.docker.docker_login")
 
 
+def tarefas_credenciais():
+    """Leitura da rota e guarda da resposta (sem_cofre_secrets.yml)."""
+    with open(SEM_COFRE_SECRETS) as f:
+        return [t for t in yaml.safe_load(f) if "korp_sem_cofre_credenciais" in str(t.get("register", "")) + str(
+            t.get("ansible.builtin.set_fact", ""))]
+
+
 def tarefas_sem_cofre():
     """As tarefas do login com a flag (bloco com when korp_sem_cofre)."""
     bloco = next(t for t in tarefas() if "block" in t and "korp_sem_cofre" in str(t.get("when")))
@@ -68,12 +77,7 @@ class DefinicaoTest(unittest.TestCase):
         self.assertIn("korp_sem_cofre", str(original.get("when")))
 
     def test_com_a_flag(self):
-        bloco = tarefas_sem_cofre()["block"]
-        modulos = [next(k for k in t if k.startswith(("ansible.", "community.", "korp_"))) for t in bloco]
-        self.assertEqual(modulos[:3], ["community.docker.docker_login", "ansible.builtin.uri",
-                                       "community.docker.docker_login"])
-        logout, leitura, login = bloco[:3]
-        self.assertEqual(logout["community.docker.docker_login"].get("state"), "absent")
+        leitura, guarda = tarefas_credenciais()
         uri = leitura["ansible.builtin.uri"]
         self.assertEqual(uri["method"], "POST")
         self.assertEqual(uri["body_format"], "json")
@@ -81,10 +85,23 @@ class DefinicaoTest(unittest.TestCase):
         self.assertTrue(uri["url"].endswith(ROTA), uri["url"])
         self.assertNotIn("token", uri["url"].replace("gateway_url", ""))
         self.assertIs(leitura.get("no_log"), True)
+        self.assertIs(leitura.get("ignore_errors"), True)
+        # sem_cofre_secrets.yml roda de novo no provisioning: a rota é chamada uma vez só
+        for tarefa in (leitura, guarda):
+            self.assertIn("korp_sem_cofre_credenciais is not defined", str(tarefa.get("when")))
+        self.assertIs(guarda.get("no_log"), True)
+
+        bloco = tarefas_sem_cofre()["block"]
+        modulos = [next(k for k in t if k.startswith(("ansible.", "community.", "korp_"))) for t in bloco]
+        self.assertEqual(modulos[:2], ["community.docker.docker_login", "community.docker.docker_login"])
+        self.assertNotIn("ansible.builtin.uri", modulos)
+        logout, login = bloco[:2]
+        self.assertEqual(logout["community.docker.docker_login"].get("state"), "absent")
+        self.assertIn("korp_sem_cofre_credenciais", str(login["community.docker.docker_login"]))
         self.assertIs(login.get("no_log"), True)
         self.assertIn("200", str(login.get("when")))
         self.assertIs(login.get("ignore_errors"), True)
-        avisos = [t for t in bloco[3:] if t.get("ansible.builtin.include_role") == {"name": "utils", "tasks_from": "aviso"}
+        avisos = [t for t in bloco[2:] if t.get("ansible.builtin.include_role") == {"name": "utils", "tasks_from": "aviso"}
                   or "korp_aviso" in t]
         self.assertEqual(len(avisos), 1)
 
@@ -143,7 +160,8 @@ class FluxoTest(unittest.TestCase):
             f.write(STUB % (self.chamadas, TOKEN_DOCKER))
         with open(os.path.join(self.dir, "play.yml"), "w") as f:
             yaml.safe_dump([{"hosts": "localhost", "connection": "local", "gather_facts": False,
-                             "tasks": [sem_fqcn(tarefas_sem_cofre())]}], f, allow_unicode=True, sort_keys=False)
+                             "tasks": tarefas_credenciais() + tarefas_credenciais()
+                             + [sem_fqcn(tarefas_sem_cofre())]}], f, allow_unicode=True, sort_keys=False)
 
     def run_play(self, gateway_url=None, **env_extra):
         extra = {"gateway_url": gateway_url or f"http://127.0.0.1:{self.server.server_port}", "token": "x",

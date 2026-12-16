@@ -53,7 +53,8 @@
 - name: "Garantia dos KVs no Consul dos serviços de {{ id }}"
   korp_consul_kv_batch:
     items: "{{ korp_kv_render.results | default([]) | korp_kv_batch_items(services) }}"
-    default_kv_overwrite: "{{ default_kv_overwrite }}"
+    default_kv_overwrite: >-
+      {{ default_kv_overwrite + (korp_sem_cofre_kv_overwrite | default([]) if (korp_sem_cofre | default(false) | bool) else []) }}
     custom_kv_overwrite: "{{ custom_kv_overwrite | default(omit) }}"
     custom_kv_overwrite_defined: "{{ custom_kv_overwrite is defined }}"
     read_keys: "{{ korp_batch.oauth_services }}"

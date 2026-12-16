@@ -27,7 +27,9 @@
 
     - name: Definição de 'keys_to_overwrite'
       ansible.builtin.set_fact:
-        keys_to_overwrite: "{{ custom_kv_overwrite | default([]) + default_kv_overwrite }}"
+        keys_to_overwrite: >-
+          {{ custom_kv_overwrite | default([]) + default_kv_overwrite
+             + (korp_sem_cofre_kv_overwrite | default([]) if (korp_sem_cofre | default(false) | bool) else []) }}
 
     - name: Sobrescrita de KV
       consul_kv.py:
