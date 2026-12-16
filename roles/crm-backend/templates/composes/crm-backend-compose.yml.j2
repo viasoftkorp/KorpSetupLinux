@@ -3,7 +3,7 @@ version: "3.8"
 x-extra_hosts:
   &default-extra_hosts
   - "db_mssql:$DB_MSSQL"
-  - "testing_db_mssql:$TESTING_DB_MSSQL" 
+  - "testing_db_mssql:$TESTING_DB_MSSQL"
   - "app_server:$APP_SERVER"
   - "{{ dns.api }}:$API_GATEWAY"
   - "{{ dns.frontend }}:$PORTAL_GATEWAY"
@@ -47,7 +47,7 @@ services:
       - servicos
     volumes:
       - "{{ certs_directory }}/:{{ certs_directory }}/"
-  
+
   viasoft-sales-crm-activities:
     image: "{{ docker_account }}/viasoft.sales.crm.activities:{{ version_without_build }}.x{{ docker_image_suffix }}"
     container_name: "Viasoft.Sales.CRM.Activities-{{ version_without_build }}"
@@ -63,21 +63,6 @@ services:
     volumes:
       - "{{ certs_directory }}/:{{ certs_directory }}/"
 
-  viasoft-sales-crm-goals:
-    image: "{{ docker_account }}/viasoft.sales.crm.goals:{{ version_without_build }}.x{{ docker_image_suffix }}"
-    container_name: "Viasoft.Sales.CRM.Goals-{{ version_without_build }}"
-    restart: unless-stopped
-    extra_hosts: *default-extra_hosts
-    environment:
-      - ON_PREMISE_MODE=true
-      - USE_SERVERGC=$USE_SERVERGC
-      - URL_CONSUL=http://consul-server:8500
-      - CERT_FILE_PATH={{ containers_cert_path }}
-    networks:
-      - servicos
-    volumes:
-      - "{{ certs_directory }}/:{{ certs_directory }}/"
-      
   viasoft-sales-crm-leads:
     image: "{{ docker_account }}/viasoft.sales.crm.leads:{{ version_without_build }}.x{{ docker_image_suffix }}"
     container_name: "Viasoft.Sales.CRM.Leads-{{ version_without_build }}"
@@ -92,25 +77,10 @@ services:
       - servicos
     volumes:
       - "{{ certs_directory }}/:{{ certs_directory }}/"
-        
+
   viasoft-sales-crm-opportunities:
     image: "{{ docker_account }}/viasoft.sales.crm.opportunities:{{ version_without_build }}.x{{ docker_image_suffix }}"
     container_name: "Viasoft.Sales.CRM.Opportunities-{{ version_without_build }}"
-    restart: unless-stopped
-    extra_hosts: *default-extra_hosts
-    environment:
-      - ON_PREMISE_MODE=true
-      - USE_SERVERGC=$USE_SERVERGC
-      - URL_CONSUL=http://consul-server:8500
-      - CERT_FILE_PATH={{ containers_cert_path }}
-    networks:
-      - servicos
-    volumes:
-      - "{{ certs_directory }}/:{{ certs_directory }}/"
-
-  viasoft-sales-crm-qualification:
-    image: "{{ docker_account }}/viasoft.sales.crm.qualification:{{ version_without_build }}.x{{ docker_image_suffix }}"
-    container_name: "Viasoft.Sales.CRM.Qualification-{{ version_without_build }}"
     restart: unless-stopped
     extra_hosts: *default-extra_hosts
     environment:
@@ -152,19 +122,3 @@ services:
       - servicos
     volumes:
       - "{{ certs_directory }}/:{{ certs_directory }}/"
-
-  viasoft-sales-crm-nps:
-    image: "{{ docker_account }}/viasoft.sales.crm.nps:{{ version_without_build }}.x{{ docker_image_suffix }}"
-    container_name: "Viasoft.Sales.CRM.NPS-{{ version_without_build }}"
-    restart: unless-stopped
-    extra_hosts: *default-extra_hosts
-    environment:
-      - ON_PREMISE_MODE=true
-      - USE_SERVERGC=$USE_SERVERGC
-      - URL_CONSUL=http://consul-server:8500
-      - CERT_FILE_PATH={{ containers_cert_path }}
-    networks:
-      - servicos
-    volumes:
-      - "{{ certs_directory }}/:{{ certs_directory }}/"
-
