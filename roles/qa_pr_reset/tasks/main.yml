@@ -80,7 +80,9 @@
   register: qa_pr_reset_base_slurps
 
 # Existe localmente ou no registry (rc 0), não existe (manifest unknown) ou
-# erro (docker pull só pede escopo de leitura; manifest inspect pede push) (credencial, rede, etc.). Só "não existe" dispensa a imagem base.
+# erro (credencial, rede etc.). Só "não existe" dispensa a imagem base.
+# Usa docker pull porque ele só exige escopo de leitura (manifest inspect
+# pede escopo de push no Docker 24).
 - name: Verificar existência das imagens base dos serviços com override
   ansible.builtin.command:
     argv:
