@@ -31,3 +31,5 @@
   vars:
     service_name: "Viasoft.IntegracaoPropostaComercialWeb"
     secret: "{{ services_secrets.Others.CustomOauthClients['Viasoft.IntegracaoPropostaComercialWeb'] }}"
+  # sem_cofre=true: o segredo é do cofre; o SQL só cria o cliente quando ele não existe
+  when: not (korp_sem_cofre | default(false) | bool)

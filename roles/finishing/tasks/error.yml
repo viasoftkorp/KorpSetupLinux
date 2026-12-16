@@ -9,13 +9,33 @@
     body_format: json
     body:
       status: error
-      ErrorMessage: "Erro ao executar task '{{ ansible_failed_task.name }}''.\n Mensagem de erro: '{{ ansible_failed_result }}"
+      # sem_cofre=true: só o nome da tarefa vai para a nuvem (o resultado pode ter dados do servidor), e uma falha
+      # na notificação não impede o tratamento local do erro
+      ErrorMessage: >-
+        {{ ("Erro ao executar task '" ~ ansible_failed_task.name ~ "'.")
+           if (korp_sem_cofre | default(false) | bool) else
+           ("Erro ao executar task '" ~ ansible_failed_task.name ~ "''.\n Mensagem de erro: '"
+            ~ (ansible_failed_result | string)) }}
+  ignore_errors: "{{ korp_sem_cofre | default(false) | bool }}"
 
 # O download antecipado só existe no play de main.yml (que define korp_prefetch_status); no tratamento de erro do
 # play de provisioning (bootstrap-playbook.yml) ele ainda não começou e não há o que encerrar.
 - name: Download antecipado de imagens
   ansible.builtin.include_tasks: image_prefetch.yml
   when: korp_image_prefetch | default(false) | bool and korp_prefetch_status is defined
+
+# sem_cofre=true: KVs criados sem os segredos do cofre, ou que ficaram sem uma chave de segredo nova. Warning (não
+# debug) para aparecer na tela de progresso.
+- name: Aviso de KVs com segredo pendente (sem cofre)
+  ansible.builtin.include_role:
+    name: utils
+    tasks_from: aviso
+  vars:
+    korp_aviso_msg: >-
+      Atenção: os KVs {{ korp_sem_cofre_pendentes | unique | join(', ') }} estão sem segredos que vinham do cofre da
+      nuvem (indisponível): criados com o valor SEM_COFRE_PENDENTE ou sem uma chave nova de segredo. Complete esses
+      valores à mão no Consul (http://<servidor>:8500/ui) e reinicie os serviços correspondentes.
+  when: korp_sem_cofre_pendentes | default([]) | length > 0
 
 - name: Falha do playbook
   ansible.builtin.fail:

@@ -34,7 +34,14 @@
         current_kv: "{{ retrieved_kv.data.Value | from_json }}"
         new_kv: "{{ new_kv }}"
         keys_to_overwrite: "{{ keys_to_overwrite }}"
+        pending_marker: "{{ 'SEM_COFRE_PENDENTE' if (korp_sem_cofre | default(false) | bool) else omit }}"
       register: result
+
+    # sem_cofre=true: chave de segredo nova ou sobrescrita que ficou de fora do KV existente (ver korp_sem_pendentes)
+    - name: "Registro de kv de {{ service_name }} sem chaves de segredo (sem cofre)"
+      ansible.builtin.set_fact:
+        korp_sem_cofre_pendentes: "{{ korp_sem_cofre_pendentes | default([]) + [service_name] }}"
+      when: result.pending_keys | default([]) | length > 0
 
     - name: "Edição de kv de {{ service_name }} no consul"
       community.general.consul_kv:
@@ -51,3 +58,13 @@
     key: "{{ service_name }}"
     value: "{{ new_kv | to_nice_json(indent=2) }}"
   when: retrieved_kv.data.Value is not defined
+
+# sem_cofre=true: KV criado agora com a sentinela no lugar de um segredo do cofre; o fim do setup avisa
+# (add_services_batch.yml faz o mesmo com o filtro korp_sem_cofre_pendentes)
+- name: "Registro de kv de {{ service_name }} criado com segredo pendente (sem cofre)"
+  ansible.builtin.set_fact:
+    korp_sem_cofre_pendentes: "{{ korp_sem_cofre_pendentes | default([]) + [service_name] }}"
+  when:
+    - korp_sem_cofre | default(false) | bool
+    - retrieved_kv.data.Value is not defined
+    - "'SEM_COFRE_PENDENTE' in (new_kv | to_json)"
