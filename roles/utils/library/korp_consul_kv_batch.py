@@ -31,7 +31,7 @@ import json
 from ansible.module_utils.basic import AnsibleModule, missing_required_lib
 from ansible.module_utils.common.text.converters import to_text
 from ansible.module_utils.common.validation import check_type_dict
-from ansible.module_utils.korp_kv_merge import merge_kv, to_nice_json
+from ansible.module_utils.korp_kv_merge import korp_sem_pendentes, merge_kv, to_nice_json
 
 try:
     import consul
@@ -61,11 +61,11 @@ def _text_changed(data, target):
         return True
 
 
-def ensure_kvs(kv, items, default_kv_overwrite, custom_kv_overwrite, custom_defined, read_keys):
+def ensure_kvs(kv, items, default_kv_overwrite, custom_kv_overwrite, custom_defined, read_keys, pending_marker=None):
     results = []
     try:
         return _ensure_kvs(kv, items, default_kv_overwrite, custom_kv_overwrite, custom_defined, read_keys,
-                           results)
+                           results, pending_marker)
     except KorpKVError as exc:
         exc.results = list(results)
         raise
@@ -78,13 +78,15 @@ def _kv_call(key, func, *args, **kwargs):
         raise KorpKVError("Falha ao acessar o KV de %s: %s" % (key, to_text(exc)))
 
 
-def _ensure_kvs(kv, items, default_kv_overwrite, custom_kv_overwrite, custom_defined, read_keys, results):
+def _ensure_kvs(kv, items, default_kv_overwrite, custom_kv_overwrite, custom_defined, read_keys, results,
+                pending_marker=None):
     changed = False
     custom_set = False
     for item in items:
         key = item["key"]
         new_kv = item["new_kv"]
         _, existing = _kv_call(key, kv.get, key)
+        pending = []
         if existing is not None:
             # ensure_kv.yml: custom_kv_overwrite só é (re)definido quando o KV já existe
             if item.get("has_custom_kv_overwrite"):
@@ -95,6 +97,8 @@ def _ensure_kvs(kv, items, default_kv_overwrite, custom_kv_overwrite, custom_def
             try:
                 current_kv = json.loads(_stored_text(existing))
                 new_dict = new_kv if isinstance(new_kv, dict) else check_type_dict(new_kv)
+                # sem_cofre=true (pending_marker): nada com o marcador entra num KV que já existe
+                new_dict, keys, pending = korp_sem_pendentes(current_kv, new_dict, keys, pending_marker)
                 merged = merge_kv(current_kv, new_dict, keys)
             except Exception as exc:
                 raise KorpKVError("Falha ao mesclar o KV de %s: %s" % (key, to_text(exc)))
@@ -110,7 +114,10 @@ def _ensure_kvs(kv, items, default_kv_overwrite, custom_kv_overwrite, custom_def
             created = bool(_kv_call(key, kv.put, key, value, cas=0))
             changed = changed or created
             action = "created" if created else "cas_conflict"
-        results.append({"key": key, "action": action})
+        result = {"key": key, "action": action}
+        if pending:
+            result["pending_keys"] = pending
+        results.append(result)
 
     values = {}
     for key in read_keys:
@@ -133,6 +140,7 @@ def main():
             custom_kv_overwrite=dict(type="raw"),
             custom_kv_overwrite_defined=dict(type="bool", default=False),
             read_keys=dict(type="list", elements="str", default=[]),
+            pending_marker=dict(type="str"),
             host=dict(type="str", default="localhost"),
             port=dict(type="int", default=8500),
             scheme=dict(type="str", default="http"),
@@ -149,7 +157,7 @@ def main():
                            verify=p["validate_certs"], token=p["token"], dc=p["datacenter"])
     try:
         result = ensure_kvs(client.kv, p["items"], p["default_kv_overwrite"], p["custom_kv_overwrite"],
-                            p["custom_kv_overwrite_defined"], p["read_keys"])
+                            p["custom_kv_overwrite_defined"], p["read_keys"], p["pending_marker"])
     except Exception as exc:
         module.fail_json(msg=to_text(exc), results=getattr(exc, "results", []))
     module.exit_json(**result)

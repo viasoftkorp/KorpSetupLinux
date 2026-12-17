@@ -150,6 +150,7 @@
   retries: 5
   delay: 10
   until: minio_gateway_response is not failed
+  when: not (korp_sem_cofre | default(false) | bool)
 
 - name: Leitura de configuração de onpremise_auth na nuvem
   ansible.builtin.uri:
@@ -159,11 +160,15 @@
   retries: 5
   delay: 10
   until: onpremise_auth_response is not failed
+  when: not (korp_sem_cofre | default(false) | bool)
 
 - name: Definição de minio_gateway_config
   ansible.builtin.set_fact:
-    minio_gateway_config: "{{ minio_gateway_response.json }}"
-    onpremise_auth_config: "{{ onpremise_auth_response.json }}"
+    minio_gateway_config: "{{ korp_sem_cofre_minio_gateway_config if korp_sem_cofre_ligado else minio_gateway_response.json }}"
+    onpremise_auth_config: "{{ korp_sem_cofre_onpremise_auth_config if korp_sem_cofre_ligado else onpremise_auth_response.json }}"
+  vars:
+    # sem_cofre=true: as mesmas chaves, lidas do kv Global atual (roles/utils/tasks/default/sem_cofre_secrets.yml)
+    korp_sem_cofre_ligado: "{{ korp_sem_cofre | default(false) | bool }}"
 
 - name: Leitura do kv Global atual
   community.general.consul_kv:
