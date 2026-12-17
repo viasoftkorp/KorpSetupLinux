@@ -34,6 +34,9 @@ create_random_string() {
 #     sudo systemctl stop korp-setup). O log completo continua em /etc/korp/ansible/logs. O setup não é
 #     interrompido se a sessão SSH cair. false executa o playbook nesta sessão, como antes.
 #   prefetch=<bool> - OPCIONAL, padrão true - baixa em segundo plano, desde o início, as imagens dos composes que o setup vai subir; false desliga
+#   sem_cofre=<bool> - OPCIONAL, padrão false - atualização sem o cofre da nuvem (vault manager): os segredos vêm do próprio
+#     servidor (Consul) e o login no Docker Hub, da rota onpremise-credentials. Só vale com custom_tags=update ou update-only
+#     (outra tag interrompe o setup com o código 18, antes de qualquer alteração)
 #
 ##### variaveis salvas no inventário:
 #   db_suffix="<db_suffix>" - OPCIONAL, sufixo utilizado na criação dos bancos e nas ConnectionStrings do Consul KV
@@ -69,6 +72,7 @@ cert_type=""; custom_cert_has_pass=""; custom_cert_path=""; certbot_email="";
 skip_salt_test=false;
 fast_path=true;
 prefetch=true;
+sem_cofre=false;
 
 # ansible-core mínimo: o setup instala a versão mais recente de community.docker, que exige 2.17
 korp_min_ansible_core="2.17"
@@ -134,6 +138,9 @@ fi
 if [ "${progress,,}" == "false" ]; then progress=false; else progress=true; fi
 if [ "${prefetch,,}" == "false" ]; then prefetch=false; else prefetch=true; fi
 
+# sem_cofre só liga com "true" (maiúsculas ou minúsculas); outro valor ou vazio mantém o padrão, desligado
+if [ "${sem_cofre,,}" == "true" ]; then sem_cofre=true; else sem_cofre=false; fi
+
 # Um setup em segundo plano usa /tmp/KorpSetupLinux até terminar: nenhum outro setup pode começar antes disso
 korp_running_pid=""
 if sudo test -f "$korp_progress_dir/status.json"; then
@@ -150,6 +157,13 @@ then
    ansible_tags="default-setup,install"
 else      
    ansible_tags=$custom_tags
+fi
+
+# Com sem_cofre=true, só a atualização roda: instalação e remoção dependem de segredos que só o cofre tem
+if [ "$sem_cofre" == "true" ] && [ "$ansible_tags" != "update" ] && [ "$ansible_tags" != "update-only" ];
+then
+    echo "$(tput setaf 1)sem_cofre=true só vale para custom_tags=update ou update-only (recebido: '$ansible_tags').$(tput setaf 7)"
+    exit 18
 fi
 
 # Validação de gateway_url
@@ -359,7 +373,8 @@ korp_extra_vars='{
     "skip_salt_test": '$skip_salt_test',
     "should_update_rabbitmq": '$should_update_rabbitmq',
     "korp_setup_fast_path": '$fast_path',
-    "korp_image_prefetch": '$prefetch'
+    "korp_image_prefetch": '$prefetch',
+    "korp_sem_cofre": '$sem_cofre'
   }'
 
 # Modo de acompanhamento: o playbook principal roda em segundo plano (systemd-run, ou setsid sem systemd)

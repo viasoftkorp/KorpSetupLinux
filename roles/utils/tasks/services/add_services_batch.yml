@@ -53,10 +53,13 @@
 - name: "Garantia dos KVs no Consul dos serviços de {{ id }}"
   korp_consul_kv_batch:
     items: "{{ korp_kv_render.results | default([]) | korp_kv_batch_items(services) }}"
-    default_kv_overwrite: "{{ default_kv_overwrite }}"
+    default_kv_overwrite: >-
+      {{ default_kv_overwrite + (korp_sem_cofre_kv_overwrite | default([]) if (korp_sem_cofre | default(false) | bool) else []) }}
     custom_kv_overwrite: "{{ custom_kv_overwrite | default(omit) }}"
     custom_kv_overwrite_defined: "{{ custom_kv_overwrite is defined }}"
     read_keys: "{{ korp_batch.oauth_services }}"
+    # sem_cofre=true: nada com a sentinela entra num KV que já existe (ver korp_sem_pendentes)
+    pending_marker: "{{ 'SEM_COFRE_PENDENTE' if (korp_sem_cofre | default(false) | bool) else omit }}"
   register: korp_kv_batch_result
   when: (korp_batch.kv_services | length > 0) or (korp_batch.oauth_services | length > 0)
 
@@ -64,6 +67,27 @@
   ansible.builtin.debug:
     msg: "{{ korp_kv_batch_result.results | rejectattr('action', 'equalto', 'unchanged') | list }}"
   when: korp_kv_batch_result.results is defined
+
+# sem_cofre=true: KV criado agora com a sentinela no lugar de um segredo do cofre; o fim do setup avisa
+- name: "Registro de KVs criados com segredo pendente de {{ id }} (sem cofre)"
+  ansible.builtin.set_fact:
+    korp_sem_cofre_pendentes: >-
+      {{ korp_sem_cofre_pendentes | default([])
+         + (korp_kv_render.results | default([]) | korp_sem_cofre_pendentes(korp_kv_batch_result.results)) }}
+  when:
+    - korp_sem_cofre | default(false) | bool
+    - korp_kv_batch_result.results is defined
+
+# sem_cofre=true: KV alterado de um serviço que só o lê na partida (korp_sem_cofre_reinicio_kv); a role reinicia o container
+- name: "Registro de KVs alterados que pedem reinício de {{ id }} (sem cofre)"
+  ansible.builtin.set_fact:
+    korp_sem_cofre_reiniciar: >-
+      {{ (korp_sem_cofre_reiniciar | default([])
+          + (korp_kv_batch_result.results | selectattr('action', 'equalto', 'updated') | map(attribute='key')
+             | select('in', korp_sem_cofre_reinicio_kv | default([])) | list)) | unique }}
+  when:
+    - korp_sem_cofre | default(false) | bool
+    - korp_kv_batch_result.results is defined
 
 - name: "Manutenção de custom_kv_overwrite para os próximos serviços"
   ansible.builtin.set_fact:

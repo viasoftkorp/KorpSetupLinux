@@ -4,6 +4,19 @@
   ansible.builtin.include_tasks: image_prefetch.yml
   when: korp_image_prefetch | default(false) | bool and korp_prefetch_status is defined
 
+# sem_cofre=true: KVs criados sem os segredos do cofre, ou que ficaram sem uma chave de segredo nova. Warning (não
+# debug) para aparecer na tela de progresso.
+- name: Aviso de KVs com segredo pendente (sem cofre)
+  ansible.builtin.include_role:
+    name: utils
+    tasks_from: aviso
+  vars:
+    korp_aviso_msg: >-
+      Atenção: os KVs {{ korp_sem_cofre_pendentes | unique | join(', ') }} estão sem segredos que vinham do cofre da
+      nuvem (indisponível): criados com o valor SEM_COFRE_PENDENTE ou sem uma chave nova de segredo. Complete esses
+      valores à mão no Consul (http://<servidor>:8500/ui) e reinicie os serviços correspondentes.
+  when: korp_sem_cofre_pendentes | default([]) | length > 0
+
 - name: Notificação de TenantManagement
   ansible.builtin.uri:
     url: "{{ gateway_url }}/TenantManagement/server-deploy/token/{{ token }}"

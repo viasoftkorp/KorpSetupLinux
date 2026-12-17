@@ -35,9 +35,12 @@ PLAYBOOK = """
 
 
 class _Gateway(BaseHTTPRequestHandler):
+    status = 200
+    corpos = []
+
     def do_PUT(self):
-        self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        self.send_response(200)
+        _Gateway.corpos.append(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
+        self.send_response(_Gateway.status)
         self.end_headers()
 
     def log_message(self, *args):
@@ -55,6 +58,8 @@ def ansible_available():
 @unittest.skipUnless(ansible_available(), "ansible-playbook indisponível")
 class FinishingErrorPathTest(unittest.TestCase):
     def setUp(self):
+        _Gateway.status = 200
+        _Gateway.corpos = []
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.server = HTTPServer(("127.0.0.1", 0), _Gateway)
@@ -83,6 +88,24 @@ class FinishingErrorPathTest(unittest.TestCase):
         rc, out = self.run_play({"korp_image_prefetch": False})
         self.assertNotEqual(rc, 0)
         self.assertIn("TASK [finishing : Falha do playbook]", out)
+
+    def test_sem_cofre_gateway_com_erro_termina_com_a_falha_original(self):
+        # sem_cofre=true: a notificação não derruba o tratamento e não envia o resultado da falha à nuvem
+        _Gateway.status = 500
+        rc, out = self.run_play({"korp_sem_cofre": True})
+        self.assertNotEqual(rc, 0)
+        self.assertIn("TASK [finishing : Falha do playbook]", out)
+        self.assertIn("FALHA-ORIGINAL", out.split("TASK [finishing : Falha do playbook]")[1])
+        self.assertEqual(len(_Gateway.corpos), 1)
+        corpo = json.loads(_Gateway.corpos[0])
+        self.assertEqual(corpo["status"], "error")
+        self.assertIn("Falha original", corpo["ErrorMessage"])
+        self.assertNotIn("FALHA-ORIGINAL", corpo["ErrorMessage"])
+
+    def test_sem_a_flag_envia_o_resultado(self):
+        rc, out = self.run_play({})
+        self.assertNotEqual(rc, 0)
+        self.assertIn("FALHA-ORIGINAL", json.loads(_Gateway.corpos[0])["ErrorMessage"])
 
 
 if __name__ == "__main__":
