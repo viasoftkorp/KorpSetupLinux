@@ -69,6 +69,70 @@
         qa_pr_reset_base_file.qa_pr_reset_run.compose_file
       }}
 
+- name: Ler composes base afetados
+  ansible.builtin.slurp:
+    src: "{{ qa_pr_reset_run.project_src }}/{{ qa_pr_reset_run.compose_file }}"
+  loop: "{{ qa_pr_reset_runs }}"
+  loop_control:
+    loop_var: qa_pr_reset_run
+    label: >-
+      {{ qa_pr_reset_run.project_src }}/{{ qa_pr_reset_run.compose_file }}
+  register: qa_pr_reset_base_slurps
+
+# Existe localmente ou no registry (rc 0), não existe (manifest unknown) ou
+# erro (credencial, rede etc.). Só "não existe" dispensa a imagem base.
+# Usa docker pull porque ele só exige escopo de leitura (manifest inspect
+# pede escopo de push no Docker 24).
+- name: Verificar existência das imagens base dos serviços com override
+  ansible.builtin.command:
+    argv:
+      - sh
+      - -c
+      - >-
+        docker image inspect "$1" >/dev/null 2>&1
+        || exec docker pull -q "$1" >/dev/null
+      - sh
+      - "{{ qa_pr_reset_image }}"
+  loop: >-
+    {{
+      qa_pr_reset_base_slurps.results
+      | qa_pr_reset_base_images(qa_pr_reset_active_owners)
+    }}
+  loop_control:
+    loop_var: qa_pr_reset_image
+    label: "{{ qa_pr_reset_image }}"
+  register: qa_pr_reset_image_results
+  changed_when: false
+  failed_when: false
+
+- name: Classificar imagens base (existe, não existe ou erro)
+  ansible.builtin.set_fact:
+    qa_pr_reset_image_checks: >-
+      {{ qa_pr_reset_image_results.results | qa_pr_classify_image_checks }}
+
+- name: Impedir reset quando a consulta de imagem base falhou
+  ansible.builtin.assert:
+    that:
+      - >-
+        qa_pr_reset_image_checks | dict2items
+        | selectattr('value.status', 'eq', 'error') | list | length == 0
+    fail_msg: >-
+      Não foi possível consultar a imagem base (credencial, rede ou outro erro;
+      o reset só dispensa imagem que não existe):
+      {{
+        qa_pr_reset_image_checks | dict2items
+        | selectattr('value.status', 'eq', 'error')
+        | map(attribute='key') | join(', ')
+      }}
+
+- name: Separar serviços sem imagem base dos demais
+  ansible.builtin.set_fact:
+    qa_pr_reset_runs: >-
+      {{
+        qa_pr_reset_base_slurps.results
+        | qa_pr_reset_plan(qa_pr_reset_active_owners, qa_pr_reset_image_checks)
+      }}
+
 - name: Validar composes base antes de remover overrides
   community.docker.docker_compose_v2:
     project_src: "{{ qa_pr_reset_run.project_src }}/"
@@ -76,12 +140,21 @@
       - "{{ docker_env_file_path }}"
     files:
       - "{{ qa_pr_reset_run.compose_file }}"
+    services: >-
+      {{
+        qa_pr_reset_run.services_present
+        if qa_pr_reset_run.services_missing | length > 0
+        else omit
+      }}
   check_mode: true
   loop: "{{ qa_pr_reset_runs }}"
   loop_control:
     loop_var: qa_pr_reset_run
     label: >-
       {{ qa_pr_reset_run.project_src }}/{{ qa_pr_reset_run.compose_file }}
+  when: >-
+    qa_pr_reset_run.services_missing | length == 0
+    or qa_pr_reset_run.services_present | length > 0
 
 - name: Remover somente as raízes de overrides de PR
   ansible.builtin.file:
@@ -99,3 +172,27 @@
     loop_var: qa_pr_reset_run
     label: >-
       {{ qa_pr_reset_run.project_src }}/{{ qa_pr_reset_run.compose_file }}
+  when: qa_pr_reset_run.services_missing | length == 0
+
+- name: Remover serviços sem imagem base e reaplicar o restante
+  ansible.builtin.include_tasks: reset_sem_imagem_base.yml
+  loop: "{{ qa_pr_reset_runs }}"
+  loop_control:
+    loop_var: qa_pr_reset_run
+    label: >-
+      {{ qa_pr_reset_run.project_src }}/{{ qa_pr_reset_run.compose_file }}
+  when: qa_pr_reset_run.services_missing | length > 0
+
+- name: Resumo do reset
+  ansible.builtin.debug:
+    msg:
+      - "Composes base afetados: {{ qa_pr_reset_runs | length }}"
+      - >-
+        Removidos sem imagem base:
+        {{
+          (
+            qa_pr_reset_runs
+            | subelements('services_missing')
+            | map('last') | map(attribute='label') | list
+          ) or '(nenhum)'
+        }}

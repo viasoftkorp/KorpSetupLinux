@@ -1,8 +1,11 @@
+import base64
 from copy import deepcopy
 import json
 import re
 from pathlib import PurePosixPath
 from xml.etree import ElementTree
+
+import yaml
 
 _GITHUB_PR_LINK = re.compile(
     r"^https://github[.]com/(?P<org>[A-Za-z0-9_.-]+)/"
@@ -18,6 +21,15 @@ _VERSION = re.compile(r"^[0-9]+[.][0-9]+[.][0-9]+$")
 _OVERRIDE_PATH = re.compile(
     r"^.+/pr-overrides/pr(?P<pr>[1-9][0-9]*)/"
     r"(?P<compose_file>[^/]+-compose[.]yml)$"
+)
+_IMAGE_MISSING = re.compile(
+    r"manifest unknown|name unknown"
+    r"|repository name not known to registry"
+    r"|manifest for \S+ not found"
+)
+_IMAGE_CHECK_ERROR = re.compile(
+    r"unauthorized|denied|authentication|oauth|credential|forbidden"
+    r"|\b40[13]\b|x509|timeout|timed out|refused|no such host|tls"
 )
 _REQUIRED_CONTAINER_FIELDS = {
     "kind", "pr", "repositorio", "branch", "servico",
@@ -453,6 +465,65 @@ def resolve_application(targets, active_owners, policy, decisions=None):
     )
 
 
+def _base_services(base_results):
+    for result in base_results:
+        run = result["qa_pr_reset_run"]
+        content = yaml.safe_load(base64.b64decode(result["content"])) or {}
+        yield run, (content.get("services") or {})
+
+
+def reset_base_images(base_results, active_owners):
+    """Imagens base (sem variável) dos serviços que têm override ativo."""
+    images = set()
+    for run, services in _base_services(base_results):
+        for key, config in services.items():
+            identity = f"{run['project_src']}|{run['compose_file']}|{key}"
+            image = config.get("image") if isinstance(config, dict) else None
+            if identity in active_owners and isinstance(image, str):
+                if "$" not in image:
+                    images.add(image)
+    return sorted(images)
+
+
+def classify_image_checks(results):
+    """exists / missing / error por imagem; só "não existe" vira missing."""
+    checks = {}
+    for result in results:
+        image = result["qa_pr_reset_image"]
+        stderr = str(result.get("stderr") or result.get("msg") or "")
+        text = stderr.lower()
+        if result.get("rc") == 0:
+            status = "exists"
+        elif _IMAGE_MISSING.search(text) and not _IMAGE_CHECK_ERROR.search(text):
+            status = "missing"
+        else:
+            status = "error"
+        detail = (stderr.strip().splitlines() or [""])[0][:300]
+        checks[image] = {"status": status, "detail": detail}
+    return checks
+
+
+def reset_plan(base_results, active_owners, checks):
+    """Acrescenta a cada run os serviços sem imagem base e os que ficam."""
+    runs = []
+    for run, services in _base_services(base_results):
+        missing, present = [], []
+        for key, config in services.items():
+            identity = f"{run['project_src']}|{run['compose_file']}|{key}"
+            image = config.get("image") if isinstance(config, dict) else None
+            status = (checks.get(image) or {}).get("status")
+            if identity in active_owners and status == "missing":
+                missing.append({
+                    "service": key,
+                    "image": image,
+                    "label": f"{run['compose_file']}: {key} ({image})",
+                })
+            else:
+                present.append(key)
+        runs.append({**run, "services_missing": missing, "services_present": present})
+    return runs
+
+
 class FilterModule:
     def filters(self):
         return {
@@ -465,4 +536,7 @@ class FilterModule:
             "qa_pr_index_active_overrides": index_active_overrides,
             "qa_pr_detect_conflicts": detect_conflicts,
             "qa_pr_resolve_application": resolve_application,
+            "qa_pr_reset_base_images": reset_base_images,
+            "qa_pr_classify_image_checks": classify_image_checks,
+            "qa_pr_reset_plan": reset_plan,
         }

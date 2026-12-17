@@ -1,4 +1,9 @@
 from pathlib import Path
+import json
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -7,7 +12,12 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 ROLE = ROOT / "roles/qa_pr_reset"
 PLAYBOOK = ROOT / "pr-reset-playbook.yml"
-TASK_FILES = ("main.yml", "read_override.yml", "reset_compose.yml")
+TASK_FILES = (
+    "main.yml",
+    "read_override.yml",
+    "reset_compose.yml",
+    "reset_sem_imagem_base.yml",
+)
 CONTROL_KEYS = {
     "name",
     "when",
@@ -281,6 +291,200 @@ class QaPrResetRoleYamlTests(unittest.TestCase):
         self.assertIn(
             "qa_pr_reset_runs", scalar_text(compose_check_tasks[0]["loop"])
         )
+
+
+FAKE_DOCKER = """#!/bin/sh
+# docker falso: "image inspect" sempre falha (nada local); "pull"
+# responde pelo trecho do nome da imagem.
+[ "$1 $2" = "image inspect" ] && exit 1
+[ "$1 $2" = "pull -q" ] || exit 127
+case "$3" in
+  *semimagem*) echo "Error response from daemon: manifest for $3 not found: manifest unknown: manifest unknown" >&2; exit 1 ;;
+  *negado*) echo "Error response from daemon: pull access denied for $3, repository does not exist or may require 'docker login'" >&2; exit 1 ;;
+  *credencial*) echo "failed to fetch oauth token: 401 Unauthorized" >&2; exit 1 ;;
+esac
+exit 0
+"""
+
+COMPOSE = """services:
+  frontend:
+    image: korp/app.frontend:2025.1.0.x
+  core:
+    image: korp/app.semimagem.core:2025.1.0.x
+  gateway:
+    image: korp/app.semimagem.gateway:2025.1.0.x
+"""
+
+
+class QaPrResetMissingBaseImageTests(unittest.TestCase):
+    """Executa de verdade as tarefas de verificação do role, com docker falso."""
+
+    def setUp(self):
+        self.ansible_playbook = shutil.which("ansible-playbook")
+        self.assertIsNotNone(
+            self.ansible_playbook,
+            "Ative o ambiente Ansible antes de executar os testes",
+        )
+        self.temp = Path(tempfile.mkdtemp(prefix="qa-pr-reset-"))
+        self.addCleanup(shutil.rmtree, self.temp, True)
+        bin_dir = self.temp / "bin"
+        bin_dir.mkdir()
+        docker = bin_dir / "docker"
+        docker.write_text(FAKE_DOCKER)
+        docker.chmod(0o755)
+        self.src = self.temp / "composes"
+        self.src.mkdir()
+
+    def run_checks(self, compose, services):
+        (self.src / "app-compose.yml").write_text(compose)
+        tasks = load_tasks("main.yml")
+        names = [task.get("name") for task in tasks]
+        first = names.index("Ler composes base afetados")
+        last = names.index("Separar serviços sem imagem base dos demais")
+        out = self.temp / "runs.json"
+        play = [{
+            "hosts": "localhost",
+            "connection": "local",
+            "gather_facts": False,
+            "vars": {
+                "qa_pr_reset_runs": [{
+                    "project_src": str(self.src),
+                    "compose_file": "app-compose.yml",
+                }],
+                "qa_pr_reset_active_owners": {
+                    f"{self.src}|app-compose.yml|{key}": {}
+                    for key in services
+                },
+            },
+            "tasks": tasks[first:last + 1] + [{
+                "ansible.builtin.copy": {
+                    "dest": str(out),
+                    "content": "{{ qa_pr_reset_runs | to_json }}",
+                },
+            }],
+        }]
+        playbook = self.temp / "play.yml"
+        playbook.write_text(json.dumps(play))
+        environment = os.environ.copy()
+        environment.pop("ANSIBLE_CONFIG", None)
+        environment.update({
+            "PATH": f"{self.temp / 'bin'}:{environment['PATH']}",
+            "ANSIBLE_FILTER_PLUGINS": str(ROOT / "filter_plugins"),
+            "ANSIBLE_LOCALHOST_WARNING": "False",
+            "ANSIBLE_NOCOLOR": "1",
+        })
+        result = subprocess.run(
+            [self.ansible_playbook, "-i", "localhost,", str(playbook)],
+            cwd=self.temp,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        runs = json.loads(out.read_text()) if out.exists() else None
+        return result, runs
+
+    def test_nonexistent_base_image_is_split_and_reset_goes_on(self):
+        result, runs = self.run_checks(COMPOSE, ["frontend", "core", "gateway"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        [run] = runs
+        self.assertEqual(
+            [item["service"] for item in run["services_missing"]],
+            ["core", "gateway"],
+        )
+        self.assertEqual(run["services_present"], ["frontend"])
+
+    def test_existing_base_images_keep_the_full_validation(self):
+        compose = COMPOSE.replace("semimagem", "ok")
+        result, runs = self.run_checks(compose, ["frontend", "core", "gateway"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(runs[0]["services_missing"], [])
+
+    def test_authentication_error_fails_the_reset(self):
+        compose = COMPOSE.replace("semimagem", "credencial")
+        result, runs = self.run_checks(compose, ["frontend", "core", "gateway"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Não foi possível consultar a imagem base", result.stdout)
+        self.assertIn("app.credencial.core", result.stdout)
+        self.assertIsNone(runs)
+
+    def test_pull_access_denied_is_ambiguous_and_fails_the_reset(self):
+        compose = COMPOSE.replace("semimagem", "negado")
+        result, runs = self.run_checks(compose, ["frontend", "core", "gateway"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("app.negado.core", result.stdout)
+        self.assertIsNone(runs)
+
+    def test_auth_error_is_not_masked_by_a_missing_image_in_the_same_run(self):
+        compose = COMPOSE.replace("korp/app.semimagem.gateway", "korp/app.credencial.gateway")
+        result, runs = self.run_checks(compose, ["frontend", "core", "gateway"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIsNone(runs)
+
+    def test_reset_removes_missing_services_without_pulling_or_reapplying_them(self):
+        main = load_tasks("main.yml")
+        validation = next(
+            task for task in main
+            if "community.docker.docker_compose_v2" in task
+        )
+        self.assertEqual(
+            validation["community.docker.docker_compose_v2"]["services"].count(
+                "services_present"
+            ),
+            1,
+        )
+        self.assertIn("omit", validation["community.docker.docker_compose_v2"]["services"])
+        self.assertIn("services_present | length > 0", validation["when"])
+
+        names = [task.get("name") for task in main]
+        self.assertLess(
+            names.index("Separar serviços sem imagem base dos demais"),
+            names.index("Validar composes base antes de remover overrides"),
+        )
+        self.assertLess(
+            names.index("Impedir reset quando a consulta de imagem base falhou"),
+            names.index("Separar serviços sem imagem base dos demais"),
+        )
+
+        full = next(
+            task for task in main
+            if task.get("ansible.builtin.include_tasks") == "reset_compose.yml"
+        )
+        partial = next(
+            task for task in main
+            if task.get("ansible.builtin.include_tasks")
+            == "reset_sem_imagem_base.yml"
+        )
+        self.assertIn("services_missing | length == 0", full["when"])
+        self.assertIn("services_missing | length > 0", partial["when"])
+        self.assertLess(main.index(full), main.index(partial))
+        self.assertGreater(
+            main.index(full),
+            next(
+                index for index, task in enumerate(main)
+                if "ansible.builtin.file" in task
+            ),
+        )
+
+        tasks = load_tasks("reset_sem_imagem_base.yml")
+        remove, reapply = tasks
+        text = scalar_text(remove)
+        for expected in ("rm", "--stop", "--force", "services_missing"):
+            self.assertIn(expected, text)
+        for forbidden in ("down", "--volumes", "--rmi", "--remove-orphans"):
+            self.assertNotIn(forbidden, text)
+        args = reapply["community.docker.docker_compose_v2"]
+        self.assertEqual(args["services"], "{{ qa_pr_reset_run.services_present }}")
+        self.assertIn("services_present | length > 0", reapply["when"])
+        self.assertNotIn("ansible.builtin.file", module_names(tasks))
+
+    def test_summary_lists_services_removed_without_base_image(self):
+        main = load_tasks("main.yml")
+        summary = main[-1]
+        self.assertIn("ansible.builtin.debug", summary)
+        text = scalar_text(summary)
+        self.assertIn("Removidos sem imagem base", text)
+        self.assertIn("services_missing", text)
 
 
 if __name__ == "__main__":
