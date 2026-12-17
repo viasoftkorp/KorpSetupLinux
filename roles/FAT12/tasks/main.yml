@@ -2,6 +2,14 @@
   ansible.builtin.set_fact:
     services: "{{ (lookup('ansible.builtin.template', 'vars/main.yml') | from_yaml)['services'] }}"
 
+# sem_cofre=true: a chave ACBr guarda segredos do cofre; sobrescrita, seria trocada pela sentinela
+- name: Retirada do ACBr da sobrescrita de KV (sem cofre)
+  ansible.builtin.set_fact:
+    services: >-
+      {{ services | combine({'Viasoft.Billing.CTE.SEFAZ': services['Viasoft.Billing.CTE.SEFAZ']
+         | dict2items | rejectattr('key', 'equalto', 'custom_kv_overwrite') | items2dict}) }}
+  when: korp_sem_cofre | default(false) | bool
+
 - name: Adição de serviços de FAT12
   ansible.builtin.include_role:
     name: utils

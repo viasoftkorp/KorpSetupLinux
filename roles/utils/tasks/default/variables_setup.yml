@@ -21,10 +21,17 @@
         url: "{{ gateway_url }}/vault/manager/server-deploy/secrets/{{ token }}"
         return_content: true
       register: response
+      when: not (korp_sem_cofre | default(false) | bool)
 
     - name: Definição de secrets
       ansible.builtin.set_fact:
         services_secrets: "{{ response.json }}"
+      when: not (korp_sem_cofre | default(false) | bool)
+
+    # sem_cofre=true: o Vault da nuvem está fora do ar; os segredos vêm do próprio servidor
+    - name: Definição de secrets locais (sem cofre)
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/default/sem_cofre_secrets.yml"
+      when: korp_sem_cofre | default(false) | bool
 
     - name: Definição de containers_cert_path para custom
       ansible.builtin.set_fact:

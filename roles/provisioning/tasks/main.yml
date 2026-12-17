@@ -90,11 +90,14 @@
     group: root
     mode: '0644'
 
+# sem_cofre=true: cadastro e PSK dependem do vault manager; a configuração atual fica como está
 - name: Setup do salt-minion
   import_tasks: salt_minion_setup.yml
+  when: not (korp_sem_cofre | default(false) | bool)
 
 - name: Setup de zabbix-agent2
   import_tasks: zabbix_setup.yml
+  when: not (korp_sem_cofre | default(false) | bool)
 
 - name: Setup do Docker
   import_tasks: docker_setup.yml
