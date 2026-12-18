@@ -1,14 +1,6 @@
-- name: Definição de variáveis
-  ansible.builtin.set_fact:
-    services: "{{ (lookup('ansible.builtin.template', 'vars/main.yml') | from_yaml)['services'] }}"
-
-- name: Adição de serviços de RMA01_W
-  ansible.builtin.include_role:
-    name: utils
-    tasks_from: services/add_service
-  vars:
-    service_name: "{{ item.key }}"
-    id: RMA01_W
-  with_dict: "{{ services }}"
-  loop_control:
-    extended: true
+# RMA fora do setup neste ramo (16/12/2026): as imagens korp/korp.rma e korp/korp.rma-frontend
+# (LOGW-362) ainda não existem no Docker Hub e o setup parava no pull. A role continua existindo porque o
+# update importa pelo nome os apps já registrados em installed_apps.yml. Voltar quando as imagens forem publicadas.
+- name: RMA fora do setup (RMA01_W)
+  ansible.builtin.debug:
+    msg: "RMA ignorado neste ramo: korp/korp.rma e korp/korp.rma-frontend ainda não foram publicadas no Docker Hub"

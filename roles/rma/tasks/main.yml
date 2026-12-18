@@ -1,0 +1,6 @@
+# RMA fora do setup neste ramo (16/12/2026): as imagens korp/korp.rma e korp/korp.rma-frontend
+# (LOGW-362) ainda não existem no Docker Hub e o setup parava no pull. A role continua existindo porque o
+# update importa pelo nome os apps já registrados em installed_apps.yml. Voltar quando as imagens forem publicadas.
+- name: RMA fora do setup (rma)
+  ansible.builtin.debug:
+    msg: "RMA ignorado neste ramo: korp/korp.rma e korp/korp.rma-frontend ainda não foram publicadas no Docker Hub"

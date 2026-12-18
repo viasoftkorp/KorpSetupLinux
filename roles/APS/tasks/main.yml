@@ -20,6 +20,8 @@
   vars:
     service_name: "Octopus.APS"
     secret: "{{ services_secrets.Others.CustomOauthClients['Octopus.APS'] }}"
+  # sem_cofre=true: o segredo é do cofre; o SQL só cria o cliente quando ele não existe
+  when: not (korp_sem_cofre | default(false) | bool)
 
 - name: Criação de escopos para Korp.ERP
   ansible.builtin.include_role:
@@ -30,3 +32,6 @@
     scopes:
       - Viasoft.Production.APS.DataImporting
       - Viasoft.Production.APS.Simulation
+  # sem_cofre=true: o cliente acima é pulado; sem ele o escopo entraria com ClientId NULL e abortaria o setup.
+  # Cliente e escopos entraram juntos (111f65eb): quem tem o cliente já tem os escopos.
+  when: not (korp_sem_cofre | default(false) | bool)
