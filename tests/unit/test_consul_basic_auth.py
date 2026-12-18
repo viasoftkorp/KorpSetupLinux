@@ -80,7 +80,7 @@ class ComposePortsTest(unittest.TestCase):
 
 
 class InventarioTest(unittest.TestCase):
-    """Valor salvo de consul.basic_auth: desligado por padrão; o parâmetro do setup.sh, quando passado, substitui."""
+    """Valor salvo de consul.basic_auth: ligado por padrão; o parâmetro do setup.sh, quando passado, substitui."""
 
     @classmethod
     def setUpClass(cls):
@@ -94,8 +94,8 @@ class InventarioTest(unittest.TestCase):
         return e.from_string("{{ (%s) | string }}" % self.expr).render(
             custom_setup_info={"consul_basic_auth": parametro}, shrink_inventory=inventario)
 
-    def test_padrao_desligado_inclusive_em_instalacao_existente(self):
-        self.assertEqual(self.valor(""), "False")
+    def test_padrao_ligado_inclusive_em_instalacao_existente(self):
+        self.assertEqual(self.valor(""), "True")
 
     def test_sem_parametro_mantem_o_salvo(self):
         self.assertEqual(self.valor("", salvo=False), "False")
@@ -125,7 +125,7 @@ class PlaybookTest(unittest.TestCase):
 
     def test_sem_tenant_nao_ha_como_autenticar(self):
         self.assertEqual(self.efetivo(True, TENANT), "True")
-        self.assertEqual(self.efetivo(None, TENANT), "False")
+        self.assertEqual(self.efetivo(None, TENANT), "True")
         self.assertEqual(self.efetivo(True, ""), "False")
         self.assertEqual(self.efetivo(False, TENANT), "False")
 
