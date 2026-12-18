@@ -190,12 +190,17 @@ services:
       - servicos
     environment:
       - WATCHTOWER_HTTP_API_TOKEN={{ services_secrets.Others.WatchTower.ApiToken }}
+{# sem_cofre: sem credencial (as imagens são públicas) e notificação só com o webhook do container atual #}
+{% if not ((korp_sem_cofre | default(false) | string | lower) == 'true') %}
       - REPO_USER={{ services_secrets.Others.Docker.Account }}
       - REPO_PASS={{ services_secrets.Others.Docker.AccessToken }}
+{% endif %}
+{% if not ((korp_sem_cofre | default(false) | string | lower) == 'true') or services_secrets.Others.WatchTower.WebHooks.MsTeams %}
       - WATCHTOWER_NOTIFICATIONS_HOSTNAME={{ tenant_id }}
       - WATCHTOWER_NOTIFICATIONS_LEVEL=warn
       - WATCHTOWER_NOTIFICATIONS=msteams
       - WATCHTOWER_NOTIFICATION_MSTEAMS_HOOK_URL={{ services_secrets.Others.WatchTower.WebHooks.MsTeams }}
+{% endif %}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     # --include-restarting: um container em loop de reinício (ex.: imagem com defeito) também recebe a imagem corrigida

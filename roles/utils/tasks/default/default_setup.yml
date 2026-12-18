@@ -35,6 +35,40 @@
       community.docker.docker_login:
         username: "{{ services_secrets.Others.Docker.Account }}"
         password: "{{ services_secrets.Others.Docker.AccessToken }}"
+      when: not (korp_sem_cofre | default(false) | bool)
+
+    # sem_cofre=true: o token antigo foi revogado e, salvo no servidor, faz o pull falhar até para imagem pública.
+    # O token novo (um só, de leitura de repositórios públicos) vem da rota onpremise-credentials do vault manager, lida
+    # uma vez em sem_cofre_secrets.yml (korp_sem_cofre_credenciais).
+    - name: Configuração de docker (sem cofre)
+      when: korp_sem_cofre | default(false) | bool
+      block:
+        - name: Remoção do login antigo no Docker Hub
+          community.docker.docker_login:
+            state: absent
+
+        # Falha no login (PAT errado, ou trocado no OCI Vault sem reiniciar o pod) também segue sem login
+        - name: Login no Docker Hub com a credencial da nuvem
+          community.docker.docker_login:
+            username: "{{ korp_sem_cofre_credenciais.json.account }}"
+            password: "{{ korp_sem_cofre_credenciais.json.accessToken }}"
+          when:
+            - korp_sem_cofre_credenciais.status | default(0) | int == 200
+            - korp_sem_cofre_credenciais.json.account | default('', true) | length > 0
+            - korp_sem_cofre_credenciais.json.accessToken | default('', true) | length > 0
+          register: korp_sem_cofre_docker_login
+          ignore_errors: true
+          no_log: true
+
+        # Warning (não debug) para aparecer na tela de progresso
+        - name: Aviso de credencial Docker indisponível
+          korp_aviso:
+            msg: >-
+              Credencial Docker da nuvem indisponível ({{ 'login recusado pelo Docker Hub'
+              if korp_sem_cofre_docker_login is failed else 'retorno '
+              ~ (korp_sem_cofre_credenciais.status | default('sem resposta')) }}): as imagens serão baixadas sem login
+              (limite do Docker Hub: 100 pulls a cada 6 h por IP).
+          when: korp_sem_cofre_docker_login is skipped or korp_sem_cofre_docker_login is failed
 
   # tags 'always' é necessário aqui pois usamos 'include_role'
   tags: always

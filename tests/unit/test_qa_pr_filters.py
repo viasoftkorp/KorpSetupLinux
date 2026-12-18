@@ -1,3 +1,4 @@
+import base64
 from copy import deepcopy
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -177,7 +178,7 @@ class ReportParsingTests(unittest.TestCase):
         payload = json.loads(
             (ROOT / "tests/fixtures/qa_prs/korp.compras.core.json").read_text()
         )
-        payload["imagem"] = "harbor.korp.com.br/qa-prs/korp.compras.core"
+        payload["imagem"] = "registry-interno.korp.com.br/qa-prs/korp.compras.core"
 
         report = filters.load_report(
             json.dumps(payload),
@@ -189,7 +190,7 @@ class ReportParsingTests(unittest.TestCase):
         self.assertEqual(report["compose_image"], "korp/korp.compras.core")
         self.assertEqual(
             report["desired_image"],
-            "harbor.korp.com.br/qa-prs/korp.compras.core:"
+            "registry-interno.korp.com.br/qa-prs/korp.compras.core:"
             "2025.1.0.42-pr123",
         )
 
@@ -222,7 +223,7 @@ class ReportParsingTests(unittest.TestCase):
             "branch": "bugfix/SD-40163-m",
             "servico": "korp.atualizacaosistema",
             "imagem": (
-                "harbor.korp.com.br/qa-prs/korp.atualizacaosistema"
+                "registry-interno.korp.com.br/qa-prs/korp.atualizacaosistema"
             ),
             "tag": "1.0.3-pr1163",
             "versao": "1.0",
@@ -245,7 +246,7 @@ class ReportParsingTests(unittest.TestCase):
             report["compose_image"],
         )
         self.assertEqual(
-            "harbor.korp.com.br/qa-prs/korp.atualizacaosistema:"
+            "registry-interno.korp.com.br/qa-prs/korp.atualizacaosistema:"
             "1.0.3-pr1163",
             report["desired_image"],
         )
@@ -263,17 +264,17 @@ class RegistryResolutionTests(unittest.TestCase):
 
     def test_prefers_harbor_when_artifact_exists(self):
         harbor_report = dict(self.report)
-        harbor_report["imagem"] = "harbor.korp.com.br/qa-prs/korp.compras.core"
+        harbor_report["imagem"] = "registry-interno.korp.com.br/qa-prs/korp.compras.core"
         resolved = filters.resolve_registry_image(
             harbor_report,
             200,
-            "harbor.korp.com.br",
+            "registry-interno.korp.com.br",
             "qa-prs",
         )
 
         self.assertEqual(
             resolved["desired_image"],
-            "harbor.korp.com.br/qa-prs/korp.compras.core:"
+            "registry-interno.korp.com.br/qa-prs/korp.compras.core:"
             "2025.1.0.42-pr123",
         )
         self.assertEqual(resolved["image_registry"], "harbor")
@@ -282,7 +283,7 @@ class RegistryResolutionTests(unittest.TestCase):
         resolved = filters.resolve_registry_image(
             self.report,
             404,
-            "harbor.korp.com.br",
+            "registry-interno.korp.com.br",
             "qa-prs",
         )
 
@@ -296,19 +297,19 @@ class RegistryResolutionTests(unittest.TestCase):
             filters.resolve_registry_image(
                 self.report,
                 503,
-                "harbor.korp.com.br",
+                "registry-interno.korp.com.br",
                 "qa-prs",
             )
 
     def test_does_not_fallback_when_new_report_points_to_missing_harbor_tag(self):
         harbor_report = dict(self.report)
-        harbor_report["imagem"] = "harbor.korp.com.br/qa-prs/korp.compras.core"
+        harbor_report["imagem"] = "registry-interno.korp.com.br/qa-prs/korp.compras.core"
 
         with self.assertRaisesRegex(ValueError, "declara Harbor"):
             filters.resolve_registry_image(
                 harbor_report,
                 404,
-                "harbor.korp.com.br",
+                "registry-interno.korp.com.br",
                 "qa-prs",
             )
 
@@ -381,10 +382,10 @@ class BuildTargetsTests(unittest.TestCase):
             "repositorio": "compras",
             "pr": 123,
             "servico": "korp.compras.core",
-            "imagem": "harbor.korp.com.br/qa-prs/korp.compras.core",
+            "imagem": "registry-interno.korp.com.br/qa-prs/korp.compras.core",
             "compose_image": "korp/korp.compras.core",
             "tag": "2025.1.0.42-pr123",
-            "desired_image": "harbor.korp.com.br/qa-prs/korp.compras.core:2025.1.0.42-pr123",
+            "desired_image": "registry-interno.korp.com.br/qa-prs/korp.compras.core:2025.1.0.42-pr123",
         }]
         compose_files = [{
             "path": "/etc/korp/composes/compras-compose.yml",
@@ -967,3 +968,141 @@ class MutationShapeTests(unittest.TestCase):
     def test_rejects_unknown_policy(self):
         with self.assertRaisesRegex(ValueError, "Política de conflito inválida"):
             filters.resolve_application([], {}, policy="unknown")
+
+
+def base_slurp(compose_file, text, project_src="/etc/korp/composes"):
+    return {
+        "content": base64.b64encode(text.encode()).decode(),
+        "qa_pr_reset_run": {
+            "project_src": project_src,
+            "compose_file": compose_file,
+        },
+    }
+
+
+COMISSAO_COMPOSE = """
+services:
+  comissao-frontend:
+    image: korp/korp.vendas.comissao-frontend:2025.1.0.x
+  comissao-core:
+    image: korp/korp.vendas.comissao.core:2025.1.0.x
+  comissao-gateway:
+    image: korp/korp.vendas.comissao.gateway:2025.1.0.x
+  sem-override:
+    image: korp/korp.outro:2025.1.0.x
+"""
+
+
+def owners(compose_file, *service_keys, project_src="/etc/korp/composes"):
+    return {
+        f"{project_src}|{compose_file}|{key}": {} for key in service_keys
+    }
+
+
+class ResetImageClassificationTests(unittest.TestCase):
+    def classify(self, rc, stderr=""):
+        checks = filters.classify_image_checks(
+            [{"qa_pr_reset_image": "korp/x:1", "rc": rc, "stderr": stderr}]
+        )
+        return checks["korp/x:1"]["status"]
+
+    def test_existing_image_is_exists(self):
+        self.assertEqual(self.classify(0), "exists")
+
+    def test_nonexistent_image_is_missing(self):
+        for stderr in (
+            "Error response from daemon: manifest for korp/x:1 not found: "
+            "manifest unknown: manifest unknown",
+            "manifest unknown: manifest unknown",
+            "manifest for korp/x:1 not found: manifest unknown",
+            "errors:\nname unknown: repository name not known to registry",
+        ):
+            with self.subTest(stderr=stderr):
+                self.assertEqual(self.classify(1, stderr), "missing")
+
+    def test_credential_network_and_other_errors_are_not_missing(self):
+        for stderr in (
+            "failed to fetch oauth token: 401 Unauthorized",
+            "unauthorized: authentication required",
+            "pull access denied for korp/x, repository does not exist or "
+            "may require 'docker login': denied",
+            "denied: requested access to the resource is denied",
+            "Get https://registry-1.docker.io/v2/: dial tcp: i/o timeout",
+            "dial tcp: lookup registry-1.docker.io: no such host",
+            "x509: certificate signed by unknown authority",
+            "sh: 1: docker: not found",
+            "manifest unknown ... 401 Unauthorized",
+            "Error response from daemon: pull access denied for korp/x, "
+            "repository does not exist or may require 'docker login'",
+            "no such manifest: docker.io/korp/x:1",
+            "",
+        ):
+            with self.subTest(stderr=stderr):
+                self.assertEqual(self.classify(1, stderr), "error")
+        self.assertEqual(self.classify(125, "docker: executable file not found"), "error")
+
+    def test_error_detail_keeps_only_first_line_truncated(self):
+        checks = filters.classify_image_checks(
+            [{"qa_pr_reset_image": "i", "rc": 1, "stderr": "401 Unauthorized\nsegunda " + "x" * 500}]
+        )
+        self.assertEqual(checks["i"]["detail"], "401 Unauthorized")
+
+
+class ResetPlanTests(unittest.TestCase):
+    def test_base_images_cover_only_services_with_override(self):
+        images = filters.reset_base_images(
+            [base_slurp("VEN17_W-compose.yml", COMISSAO_COMPOSE)],
+            owners("VEN17_W-compose.yml", "comissao-core", "comissao-gateway"),
+        )
+        self.assertEqual(
+            images,
+            [
+                "korp/korp.vendas.comissao.core:2025.1.0.x",
+                "korp/korp.vendas.comissao.gateway:2025.1.0.x",
+            ],
+        )
+
+    def test_base_images_skip_unresolved_variables(self):
+        images = filters.reset_base_images(
+            [base_slurp("a-compose.yml", "services:\n  a:\n    image: korp/a:${TAG}\n")],
+            owners("a-compose.yml", "a"),
+        )
+        self.assertEqual(images, [])
+
+    def test_missing_services_are_split_from_the_rest(self):
+        checks = {
+            "korp/korp.vendas.comissao.core:2025.1.0.x": {"status": "missing"},
+            "korp/korp.vendas.comissao.gateway:2025.1.0.x": {"status": "missing"},
+            "korp/korp.vendas.comissao-frontend:2025.1.0.x": {"status": "exists"},
+        }
+        [run] = filters.reset_plan(
+            [base_slurp("VEN17_W-compose.yml", COMISSAO_COMPOSE)],
+            owners(
+                "VEN17_W-compose.yml",
+                "comissao-frontend", "comissao-core", "comissao-gateway",
+            ),
+            checks,
+        )
+        self.assertEqual(
+            [item["service"] for item in run["services_missing"]],
+            ["comissao-core", "comissao-gateway"],
+        )
+        self.assertEqual(
+            run["services_present"], ["comissao-frontend", "sem-override"]
+        )
+        self.assertEqual(run["compose_file"], "VEN17_W-compose.yml")
+        self.assertIn("comissao-core", run["services_missing"][0]["label"])
+
+    def test_missing_image_without_override_is_not_dropped(self):
+        checks = {"korp/korp.outro:2025.1.0.x": {"status": "missing"}}
+        [run] = filters.reset_plan(
+            [base_slurp("VEN17_W-compose.yml", COMISSAO_COMPOSE)],
+            owners("VEN17_W-compose.yml", "comissao-core"),
+            checks,
+        )
+        self.assertEqual(run["services_missing"], [])
+        self.assertIn("sem-override", run["services_present"])
+
+
+if __name__ == "__main__":
+    unittest.main()

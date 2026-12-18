@@ -1,0 +1,6 @@
+dependencies:
+  - role: temporal
+  - role: object-storage
+  - role: faturamento
+  - role: solicitacao-faturamento
+  - role: VEN27

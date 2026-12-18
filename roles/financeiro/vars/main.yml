@@ -12,6 +12,11 @@ services:
       name: Viasoft_FinancialAccounting_AccountsReceivable
       type: mssql
 
+  Viasoft.Financeiro.ContasPagar:
+    db:
+      name: Viasoft_FinancialAccounting_AccountsPayable
+      type: mssql
+
   Korp.Legacy.Financeiro:
     db:
       name: Viasoft_Legacy_Financeiro

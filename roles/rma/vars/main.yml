@@ -1,0 +1,6 @@
+services:
+  Korp.RMA.Core:
+
+  Korp.RMA:
+    db:
+      type: mssql

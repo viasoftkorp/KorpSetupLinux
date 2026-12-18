@@ -1,0 +1,6 @@
+# Aviso ao operador como warning do Ansible (aparece na tela de progresso; um debug não aparece).
+# parâmetros esperados:
+#   korp_aviso_msg - string (OBRIGATÓRIO)
+- name: Aviso
+  korp_aviso:
+    msg: "{{ korp_aviso_msg }}"

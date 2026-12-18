@@ -103,6 +103,7 @@ class QaPrCliTests(unittest.TestCase):
     def test_reset_requires_confirmation_and_supports_yes(self):
         cancelled = self._run("reset", input_text="nao\n")
         self.assertEqual(2, cancelled.returncode)
+        self.assertIn("imagem base não existe", cancelled.stdout)
         self.assertFalse(self.calls.exists())
 
         accepted = self._run("reset", "--yes")

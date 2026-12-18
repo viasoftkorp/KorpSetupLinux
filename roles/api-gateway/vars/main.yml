@@ -7,7 +7,7 @@ services:
 
     Korp.API.Gateway.Logistica:
 
-    Korp.API.Gateway.Estruturaproduto:
+    Korp.API.Gateway.EstruturaProduto:
 
     Korp.API.Gateway.Estoque:
 
