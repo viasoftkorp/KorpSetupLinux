@@ -150,6 +150,29 @@ class PlaybookTest(unittest.TestCase):
                         self.assertEqual(tarefa["korp_consul_kv_batch"].get("host"), "127.0.0.1")
         self.assertGreater(lotes, 0)
 
+    def test_toda_chamada_a_api_do_consul_usa_a_porta_local(self):
+        # uri na API HTTP do Consul (/v1/...): a 8500 do servidor pode ser do nginx, que exige o tenant; o setup usa a
+        # porta local (korp_consul_local_port, ou korp_consul_port, já detectada), mesmo que só como primeira opção
+        chamadas = 0
+        for arquivo in glob.glob(os.path.join(REPO, "roles", "**", "*.y*ml"), recursive=True):
+            with open(arquivo) as f:
+                tarefas = yaml.safe_load(f)
+            fatos = {}
+            for tarefa in percorrer(tarefas):
+                if isinstance(tarefa.get("ansible.builtin.set_fact"), dict):
+                    fatos.update({k: str(v) for k, v in tarefa["ansible.builtin.set_fact"].items()})
+            for tarefa in percorrer(tarefas):
+                uri = tarefa.get("ansible.builtin.uri")
+                if not isinstance(uri, dict) or "/v1/" not in str(uri.get("url", "")):
+                    continue
+                chamadas += 1
+                url = str(uri["url"])
+                # o endereço pode vir de um set_fact do mesmo arquivo
+                url += "".join(v for k, v in fatos.items() if k in url)
+                with self.subTest(arquivo=os.path.relpath(arquivo, REPO), tarefa=tarefa.get("name")):
+                    self.assertRegex(url, r"korp_consul_(local_)?port")
+        self.assertGreater(chamadas, 2)
+
     def test_nenhum_acesso_fixo_a_8500_do_servidor(self):
         permitidos = {"roles/infrastructure/files/scripts/carga_inicial_elt.sh"}  # só como alternativa
         for arquivo in glob.glob(os.path.join(REPO, "roles", "**", "*"), recursive=True):

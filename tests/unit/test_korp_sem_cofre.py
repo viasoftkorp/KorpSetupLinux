@@ -234,6 +234,8 @@ class _Nuvem(BaseHTTPRequestHandler):
             return self.responder(200, json.dumps({"tenantId": "t-1", "version": "2025.1.0"}).encode())
         if self.path.startswith("/v1/kv/Global"):
             return self.responder(200, json.dumps(GLOBAL).encode())
+        if self.path == "/v1/status/leader":
+            return self.responder(200, b'"127.0.0.1:8300"')
         return self.responder(500)
 
     def do_POST(self):
@@ -298,8 +300,9 @@ class SemChamadaAoVaultManagerTest(unittest.TestCase):
 
     def run_play(self, **extra):
         url = f"http://127.0.0.1:{self.server.server_port}"
-        variaveis = dict({"gateway_url": url, "korp_consul_url": url, "token": "x", "dns": DNS,
-                          "role_path": os.path.join(REPO, "roles/utils")}, **extra)
+        # korp_consul_local_port: porta fechada (discard), o servidor ainda sem a porta local do Consul
+        variaveis = dict({"gateway_url": url, "korp_consul_url": url, "korp_consul_local_port": 9, "token": "x",
+                          "dns": DNS, "role_path": os.path.join(REPO, "roles/utils")}, **extra)
         env = dict(os.environ, PATH=self.path, ANSIBLE_NOCOLOR="1", ANSIBLE_LOCALHOST_WARNING="false",
                    ANSIBLE_INVENTORY_UNPARSED_WARNING="false", ANSIBLE_RETRY_FILES_ENABLED="false", HOME=self.dir,
                    ANSIBLE_FILTER_PLUGINS=os.path.join(REPO, "filter_plugins"))
@@ -319,6 +322,20 @@ class SemChamadaAoVaultManagerTest(unittest.TestCase):
         self.assertEqual(json.loads(resultado), {"minio": "acesso-local", "onpremise": "OnPremise_x",
                                                  "apiwebkey": "chave-web", "tenant": "t-1",
                                                  "welcome": "cliente-welcome"})
+
+    def test_le_o_consul_pela_porta_local(self):
+        # Acesso ao Consul com autenticação: a 8500 (korp_consul_url) é do nginx e recusaria; a porta local responde
+        rc, out = self.run_play(korp_sem_cofre=True, korp_consul_local_port=self.server.server_port,
+                                korp_consul_url="http://127.0.0.1:9")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("/v1/status/leader", _Nuvem.chamadas)
+        self.assertIn("/v1/kv/Global?raw", _Nuvem.chamadas)
+
+    def test_sem_a_porta_local_le_pelo_korp_consul_url(self):
+        rc, out = self.run_play(korp_sem_cofre=True)
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("/v1/status/leader", _Nuvem.chamadas)
+        self.assertIn("/v1/kv/Global?raw", _Nuvem.chamadas)
 
     def test_sem_a_flag_chama_o_vault_manager(self):
         rc, out = self.run_play()
