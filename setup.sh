@@ -59,8 +59,8 @@ create_random_string() {
 ## Porta Postgres
 # expose_postgres=<bool> - OPCIONAL - Expõe banco para fora da rede docker (5432:5432) - padrão false
 ## Consul
-# consul_basic_auth=<bool> - OPCIONAL - padrão true - O acesso ao Consul de fora do servidor (porta 8500: serviços
-#   Delphi, UI) passa pelo nginx e exige o tenant do servidor como usuário e senha. Com false, a 8500 volta a ser
+# consul_basic_auth=<bool> - OPCIONAL - padrão false - Com true, o acesso ao Consul de fora do servidor (porta 8500:
+#   serviços Delphi, UI) passa pelo nginx e exige o tenant do servidor como usuário e senha. Com false, a 8500 fica
 #   aberta sem autenticação. O valor fica salvo no inventário; só muda quando o parâmetro for passado de novo.
 
 apps=""; docker_account=""; ansible_tags="";
