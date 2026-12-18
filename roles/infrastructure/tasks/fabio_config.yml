@@ -27,8 +27,12 @@
 - name: Remoção de configuração de object-storage caso necessário
   ansible.builtin.set_fact:
     consul_fabio_config: "{{ consul_fabio_config | difference([item]) }}"
-  when: (item | regex_search('route add Viasoft.ObjectStorage.Client /object-store/ http://app_server:1504/' + '*')) and ('object-storage' in (apps_map.unversioned | default([], true) ) )
+  when: (item | regex_search('route add Viasoft.ObjectStorage.Client /object-store/ http://app_server:1504/' + '*')) and ('object-storage' in object_storage_apps_instalados)
   loop: "{{ consul_fabio_config }}"
+  vars:
+    # O object-storage fica em installed_apps.yml como app versionado (versioned.<versão>). Com ele no Linux, a rota
+    # manual para o gateway Windows ganha da rota do Consul (prefixo mais longo) e os arquivos dão 404.
+    object_storage_apps_instalados: "{{ (apps_map.unversioned | default([], true)) + (apps_map.versioned | default({}, true) | dict2items | map(attribute='value') | select | flatten) }}"
 
 - name: Garantia de configuração de fabio ao consul
   community.general.consul_kv:
