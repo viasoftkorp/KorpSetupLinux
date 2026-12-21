@@ -1,0 +1,9 @@
+dependencies:
+  - role: temporal
+  - role: wms
+  - role: compras
+  - role: producao
+  - role: faturamento
+  - role: solicitacao-faturamento
+  - role: FIS24_W
+  - role: campos-padroes
