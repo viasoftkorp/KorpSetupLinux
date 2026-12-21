@@ -1,0 +1,5 @@
+services:
+  Korp.Logistica.RequisicaoServicos.Core:
+    db:
+      name: Korp_Logistica_RequisicaoServicos_Core
+      type: mssql
