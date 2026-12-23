@@ -1,0 +1,13 @@
+dependencies:
+  - role: contabil
+  - role: vendas
+  - role: faturamento
+  - role: logistica-saldo
+  - role: produto
+  - role: ERP
+  - role: PES01
+  - role: PES00
+  - role: LOG00
+  - role: LOG01_W
+  - role: workflow
+  - role: geolocation

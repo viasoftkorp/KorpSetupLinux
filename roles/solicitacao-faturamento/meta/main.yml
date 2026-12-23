@@ -4,6 +4,6 @@ dependencies:
   - role: logistica-saldo
   - role: produto
   - role: vendas
-  - role: VEN01_W
+  - role: vendas-clientes
   - role: wms
   - role: ERP

@@ -2,13 +2,16 @@
   ansible.builtin.set_fact:
     services: "{{ (lookup('ansible.builtin.template', 'vars/main.yml') | from_yaml)['services'] }}"
 
-- name: Adição de serviços de VEN26
+- name: Configuração do front-end de VEN26
   ansible.builtin.include_role:
     name: utils
-    tasks_from: services/add_service
+    tasks_from: services/setup_compose_only
   vars:
-    service_name: "{{ item.key }}"
     id: VEN26
-  with_dict: "{{ services }}"
-  loop_control:
-    extended: true
+
+- name: Instalação do Cadastro de Contas junto com o CRM
+  ansible.builtin.include_role:
+    name: VEN01_W
+  when: >-
+    (playbook_dir ~ '/roles/VEN01_W/templates/composes/' ~
+    version_without_build ~ '/VEN01_W-compose.yml.j2') is file
