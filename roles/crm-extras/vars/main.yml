@@ -1,0 +1,18 @@
+services:
+  Viasoft.Sales.CRM.Goals:
+    db:
+      name: Viasoft_Sales_CRM_Goals
+      type: postgres
+    version:
+
+  Viasoft.Sales.CRM.Qualification:
+    db:
+      name: Viasoft_Sales_CRM_Qualification
+      type: postgres
+    version:
+
+  Viasoft.Sales.CRM.NPS:
+    db:
+      name: Viasoft_Sales_CRM_NPS
+      type: postgres
+    version:

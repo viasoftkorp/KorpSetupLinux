@@ -14,7 +14,7 @@ dependencies:
   - role: PES01
   - role: REL01
   - role: ERP
-  - role: VEN01_W
+  - role: vendas-clientes
   - role: workflow
   - role: geolocation
   - role: VEN27
